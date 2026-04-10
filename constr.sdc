@@ -1,22 +1,26 @@
 ###########################################################################
-# SDC for 8-bit ALU
+# SDC for 16-bit SIMD ALU (2-way 8-bit lanes)
 #
 # RTL ports:
 #   Inputs :
-#       a[7:0]        -> 8-bit input operand a
-#       b[7:0]        -> 8-bit input operand b
-#       alu_sel[1:0]  -> 2-bit ALU operation select
+#       a[15:0]       -> 16-bit packed input operand a
+#                        lane 0 = a[7:0], lane 1 = a[15:8]
+#       b[15:0]       -> 16-bit packed input operand b
+#                        lane 0 = b[7:0], lane 1 = b[15:8]
+#       alu_sel[1:0]  -> 2-bit ALU operation select shared by both lanes
 #
 #   Outputs:
-#       result[7:0]   -> 8-bit ALU result
+#       result[15:0]  -> 16-bit packed SIMD ALU result
+#                        lane 0 = result[7:0], lane 1 = result[15:8]
 #
 # Notes:
-#   - ADD   : result = a + b
-#   - AND   : result = a & b
-#   - OR    : result = a | b
-#   - SHIFT : result = a >> b[2:0]
+#   - Each 8-bit lane performs the same ALU operation in parallel
+#   - ADD   : result = a + b      (per 8-bit lane)
+#   - AND   : result = a & b      (per 8-bit lane)
+#   - OR    : result = a | b      (per 8-bit lane)
+#   - SHIFT : result = a >> b[2:0] (per 8-bit lane)
 #
-# This SDC assumes the ALU block is combinational and does not have
+# This SDC assumes the SIMD ALU block is combinational and does not have
 # a real clock input pin, so a virtual clock is used for timing analysis.
 ###########################################################################
 
@@ -71,10 +75,10 @@ set_clock_transition 0.10 [get_clocks VCLK]
 # 1.00 means inputs are assumed to arrive 1.00 ns after the active edge
 # of VCLK.
 
-# Apply to all bits of a[7:0]
+# Apply to all bits of a[15:0]
 set_input_delay 1.00 -clock VCLK [get_ports {a[*]}]
 
-# Apply to all bits of b[7:0]
+# Apply to all bits of b[15:0]
 set_input_delay 1.00 -clock VCLK [get_ports {b[*]}]
 
 # Apply to both bits of alu_sel[1:0]
@@ -151,7 +155,7 @@ set_max_capacitance 0.05 [current_design]
 # =========================================================================
 
 # None are added here.
-# For this simple combinational ALU, false paths and multicycle paths
+# For this simple combinational SIMD ALU, false paths and multicycle paths
 # are typically not needed.
 
 ###########################################################################
