@@ -173,7 +173,7 @@ module SIMD_ALU_tb;
         logic [7:0] exp_op2_lane0, exp_op2_lane1;
         begin
             $display("--------------------------------------------------");
-            $display("Starting back-to-back test (no idle cycles between ops)");
+            $display("Starting back-to-back test (consecutive ops after previous output completes)");
 
             // Operation 1: ADD
             op1_a_lane0 = 8'h21; op1_b_lane0 = 8'h12;
@@ -212,7 +212,6 @@ module SIMD_ALU_tb;
                 pass_count++;
             end
 
-            // Drive op2 immediately, no idle cycle
             alu_sel = 2'b01;
             a = op2_a_lane0[3:0]; b = op2_b_lane0[3:0]; @(posedge clk); #1;
             a = op2_a_lane0[7:4]; b = op2_b_lane0[7:4]; @(posedge clk); #1;
@@ -309,6 +308,8 @@ module SIMD_ALU_tb;
         repeat(2) @(posedge clk);
         @(negedge clk);
         rst = 1'b0;
+
+        @(posedge clk); #1;
 
         // Directed
         run_test("ADD",
