@@ -15,6 +15,8 @@ module SIMD_ALU_8bit_2way (
     logic        out_count;
     logic [15:0] alu_result;
 
+    logic [1:0] alu_sel_reg;
+
     logic en_alu;
     assign en_alu = (in_count == 4);
 
@@ -24,6 +26,7 @@ module SIMD_ALU_8bit_2way (
             b_reg        <= '0;
             in_count     <= '0;
             out_count    <= '0;
+            alu_sel_reg <= 2'b00;
             result       <= '0;
             valid_first  <= 1'b0;
             valid_second <= 1'b0;
@@ -32,11 +35,15 @@ module SIMD_ALU_8bit_2way (
             valid_second <= 1'b0;
 
             if (in_count < 4) begin
+                if (in_count == 3) begin
+                    alu_sel_reg <= alu_sel;
+                end
+
                 a_reg    <= {a, a_reg[15:4]};
                 b_reg    <= {b, b_reg[15:4]};
-                in_count <= in_count + 1;
+                in_count <= in_count + 1'b1;
             end else begin
-                if (out_count == 0) begin
+                if (out_count == 1'b0) begin
                     result      <= alu_result[7:0];
                     valid_first <= 1'b1;
                     out_count   <= 1'b1;
@@ -54,7 +61,7 @@ module SIMD_ALU_8bit_2way (
         .en(en_alu),
         .a(a_reg[7:0]),
         .b(b_reg[7:0]),
-        .alu_sel(alu_sel),
+        .alu_sel(alu_sel_reg),
         .result(alu_result[7:0])
     );
 
@@ -62,7 +69,7 @@ module SIMD_ALU_8bit_2way (
         .en(en_alu),
         .a(a_reg[15:8]),
         .b(b_reg[15:8]),
-        .alu_sel(alu_sel),
+        .alu_sel(alu_sel_reg),
         .result(alu_result[15:8])
     );
 
