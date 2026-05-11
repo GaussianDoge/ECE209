@@ -1,0 +1,19 @@
+sim.inputs.top_module: "SIMD_ALU_tb"
+sim.inputs.tb_name: "SIMD_ALU_tb"
+sim.inputs.timescale: "1ns/1ps"
+sim.inputs.timing_annotated: true
+sim.inputs.input_files:
+  - ../ECE209/ALU.sv
+  - ../ECE209/SIMD_ALU_8bit_2way.sv
+  - ../ECE209/chip_top.sv
+  - ../ECE209/SIMD_ALU_tb.sv
+sim.inputs.options:
+  - "+vcs+vcdpluson"
+  - "+vcs+vcdplusmemon"
+  - "+vcs+vcdplusautoflushon"
+  - "-sverilog"
+  - "-debug_pp"
+  - "+define+FUNCTIONAL"
+  - "+define+UNIT_DELAY"
+  - "+warn=noSDFCOM_UHICD"
+  - "+warn=noSDFCOM_ANICD"

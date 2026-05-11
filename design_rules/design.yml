@@ -1,0 +1,249 @@
+synthesis.inputs.top_module: "chip_top"
+synthesis.inputs.input_files:
+  - ../ECE209/ALU.sv
+  - ../ECE209/SIMD_ALU_8bit_2way.sv
+  - ../ECE209/chip_top.sv
+
+# sim.inputs.top_module: "SIMD_ALU_tb"
+# sim.inputs.tb_name: "SIMD_ALU_tb"
+# sim.inputs.input_files:
+#   - ../ECE209/ALU.sv
+#   - ../ECE209/SIMD_ALU_8bit_2way.sv
+#   - ../ECE209/chip_top.sv
+#   - ../ECE209/SIMD_ALU_tb.sv
+
+vlsi.core:
+  # tsmc180 process
+  technology: tsmc180
+  node: 180
+  # SRAM generator
+  # Synthesis Tool
+  synthesis_tool: "genus"
+  # Place-and-Route Tool
+  par_tool: "innovus"
+  # Sim Tools
+  sim_tool: "vcs"
+  # DRC and LVS tools (drivers automatically included)
+  drc_tool: "calibre"
+  lvs_tool: "calibre"
+  # Formal tool
+  formal_tool: "conformal"
+  # Timing tool
+  timing_tool: "tempus"
+# Misc tool settings
+sim.vcs.disable_fgp: true
+sim.vcs.disable_force_regs: true
+synthesis.genus.write_sdf_args: ["-nosplit_timing_check", "-timescale ns"]
+par.innovus.design_flow_effort: "extreme"
+# Simulation inputs
+# sim.inputs:
+#   top_module: "SIMD_ALU_tb"
+#   tb_name: "SIMD_ALU_tb"
+#   timescale: "1ns/1ps"
+#   timing_annotated: true
+#   input_files:
+#     - ../ECE209/ALU.sv
+#     - ../ECE209/SIMD_ALU_8bit_2way.sv
+#     - ../ECE209/chip_top.sv
+#     - ../ECE209/SIMD_ALU_tb.sv
+
+# Default clock
+vlsi.inputs.clocks: [{name: "clk", period: "10ns"}]
+vlsi.inputs.power_spec_mode: "auto"
+vlsi.inputs.power_spec_type: "cpf"
+vlsi.inputs.default_output_load: 0.7
+vlsi.inputs.delays:
+  - {name: "a[0]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "a[1]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "a[2]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "a[3]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "b[0]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "b[1]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "b[2]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "b[3]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "alu_sel[0]", clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "alu_sel[1]", clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "rst",        clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "result[0]",  clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "result[1]",  clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "result[2]",  clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "result[3]",  clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "result[4]",  clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "result[5]",  clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "result[6]",  clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "result[7]",    clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "valid_first",  clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "valid_second", clock: "clk", direction: "output", delay: "1ns"}
+vlsi.inputs.custom_sdc_constraints:
+  - "set_load 0.7 [remove_from_collection [all_inputs] [get_ports clk]]"
+
+
+vlsi.inputs.placement_constraints:
+  - path: "chip_top"
+    type: toplevel
+    x: 0
+    y: 0
+    width: 600
+    height: 720
+    margins:
+      left: 10
+      right: 10
+      top: 10
+      bottom: 10
+
+vlsi.inputs.supplies:
+  power:
+    - name: "VDD"
+      pins: ["VDD"]
+  ground:
+    - name: "VSS"
+      pins: ["VSS"]
+
+vlsi.inputs.pin_mode: generated
+vlsi.inputs.pin.generate_mode: semi_auto
+
+vlsi.inputs.pin.assignments:
+  # Power pins, left-bottom side
+  - pins: "VDD"
+    side: left
+    layers: ["METAL5"]
+    location: [10.0, 30.0]
+
+  - pins: "VSS"
+    side: left
+    layers: ["METAL5"]
+    location: [10.0, 100.0]
+
+  # Bottom side
+  - pins: "a[0]"
+    side: bottom
+    layers: ["METAL2"]
+    location: [80.0, 10.0]
+
+  - pins: "a[1]"
+    side: bottom
+    layers: ["METAL2"]
+    location: [150.0, 10.0]
+
+  - pins: "a[2]"
+    side: bottom
+    layers: ["METAL2"]
+    location: [220.0, 10.0]
+
+  - pins: "a[3]"
+    side: bottom
+    layers: ["METAL2"]
+    location: [290.0, 10.0]
+
+  - pins: "b[0]"
+    side: bottom
+    layers: ["METAL2"]
+    location: [360.0, 10.0]
+
+  - pins: "b[1]"
+    side: bottom
+    layers: ["METAL2"]
+    location: [430.0, 10.0]
+
+  - pins: "b[2]"
+    side: bottom
+    layers: ["METAL2"]
+    location: [500.0, 10.0]
+
+  # Right side
+  - pins: "b[3]"
+    side: right
+    layers: ["METAL2"]
+    location: [600.0, 80.0]
+
+  - pins: "result[0]"
+    side: right
+    layers: ["METAL2"]
+    location: [600.0, 160.0]
+
+  - pins: "result[1]"
+    side: right
+    layers: ["METAL2"]
+    location: [600.0, 240.0]
+
+  - pins: "result[2]"
+    side: right
+    layers: ["METAL2"]
+    location: [600.0, 320.0]
+
+  - pins: "result[3]"
+    side: right
+    layers: ["METAL2"]
+    location: [600.0, 400.0]
+
+  - pins: "result[4]"
+    side: right
+    layers: ["METAL2"]
+    location: [600.0, 480.0]
+
+  # Top side
+  - pins: "result[5]"
+    side: top
+    layers: ["METAL2"]
+    location: [580.0, 710.0]
+
+  - pins: "result[6]"
+    side: top
+    layers: ["METAL2"]
+    location: [500.0, 710.0]
+
+  - pins: "result[7]"
+    side: top
+    layers: ["METAL2"]
+    location: [420.0, 710.0]
+
+  - pins: "alu_sel[0]"
+    side: top
+    layers: ["METAL2"]
+    location: [340.0, 710.0]
+
+  - pins: "alu_sel[1]"
+    side: top
+    layers: ["METAL2"]
+    location: [260.0, 710.0]
+
+  # Left side, top to bottom
+  - pins: "rst"
+    side: left
+    layers: ["METAL2"]
+    location: [10.0, 640.0]
+
+  - pins: "clk"
+    side: left
+    layers: ["METAL2"]
+    location: [10.0, 560.0]
+
+  # Valid output pins grouped below control pins
+  - pins: "valid_first"
+    side: left
+    layers: ["METAL2"]
+    location: [10.0, 480.0]
+
+  - pins: "valid_second"
+    side: left
+    layers: ["METAL2"]
+    location: [10.0, 400.0]
+    
+    
+par.inputs.power_straps_mode: manual
+par.inputs.power_straps_script_contents: |
+  set_db timing_enable_simultaneous_setup_hold_mode false
+
+  connect_global_net VDD -type pg_pin -pin_base_name VDD -inst_base_name * -verbose -override
+  connect_global_net VSS -type pg_pin -pin_base_name VSS -inst_base_name * -verbose -override
+
+  add_rings \
+    -nets {VDD VSS} \
+    -type core_rings \
+    -follow core \
+    -layer {top METAL4 bottom METAL4 left METAL5 right METAL5} \
+    -width 2.0 \
+    -spacing 2.0 \
+    -offset 2.0
+
+  route_special -connect corePin -nets {VDD VSS}
