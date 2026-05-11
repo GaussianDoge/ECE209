@@ -47,6 +47,9 @@ par.innovus.design_flow_effort: "extreme"
 #     - ../ECE209/chip_top.sv
 #     - ../ECE209/SIMD_ALU_tb.sv
 
+##################################
+#               CLK              #
+##################################
 # Default clock
 vlsi.inputs.clocks: [{name: "clk", period: "10ns"}]
 vlsi.inputs.power_spec_mode: "auto"
@@ -74,8 +77,6 @@ vlsi.inputs.delays:
   - {name: "result[7]",    clock: "clk", direction: "output", delay: "1ns"}
   - {name: "valid_first",  clock: "clk", direction: "output", delay: "1ns"}
   - {name: "valid_second", clock: "clk", direction: "output", delay: "1ns"}
-vlsi.inputs.custom_sdc_constraints:
-  - "set_load 0.7 [remove_from_collection [all_inputs] [get_ports clk]]"
 
 
 vlsi.inputs.placement_constraints:
@@ -230,8 +231,8 @@ vlsi.inputs.pin.assignments:
     location: [10.0, 400.0]
     
     
-par.inputs.power_straps_mode: manual
-par.inputs.power_straps_script_contents: |
+par.power_straps_mode: manual
+par.power_straps_script_contents: |
   set_db timing_enable_simultaneous_setup_hold_mode false
 
   connect_global_net VDD -type pg_pin -pin_base_name VDD -inst_base_name * -verbose -override
@@ -246,4 +247,9 @@ par.inputs.power_straps_script_contents: |
     -spacing 2.0 \
     -offset 2.0
 
-  route_special -connect corePin -nets {VDD VSS}
+  route_special \
+    -connect {corePin blockPin padPin} \
+    -nets {VDD VSS} \
+    -allow_jogging true \
+    -allow_layer_change true \
+    -layer_change_range {METAL1 METAL5}
