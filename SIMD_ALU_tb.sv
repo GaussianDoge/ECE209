@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
 
-module tb_SIMD_ALU_8bit_2way;
+module SIMD_ALU_tb;
 
     logic clk;
     logic rst;
@@ -11,7 +11,12 @@ module tb_SIMD_ALU_8bit_2way;
     logic valid_first;
     logic valid_second;
 
-    SIMD_ALU_8bit_2way dut (
+    supply1 VDD;
+    supply0 VSS;
+
+    chip_top dut (
+        .VDD(VDD),
+        .VSS(VSS),
         .clk(clk),
         .rst(rst),
         .a(a),
@@ -24,7 +29,7 @@ module tb_SIMD_ALU_8bit_2way;
 
     initial begin
         clk = 0;
-        forever #5 clk = ~clk;
+        forever #5ns clk = ~clk;
     end
 
     int pass_count = 0;
@@ -293,8 +298,8 @@ module tb_SIMD_ALU_8bit_2way;
     // Main
     // -------------------------
     initial begin
-        $dumpfile("simd_alu_8bit_2way.vcd");
-        $dumpvars(0, tb_SIMD_ALU_8bit_2way);
+        $fsdbDumpfile("waveform.fsdb"); 
+        $fsdbDumpvars(0, SIMD_ALU_tb);
 
         a       = 4'h0;
         b       = 4'h0;
@@ -338,7 +343,7 @@ module tb_SIMD_ALU_8bit_2way;
     end
 
     initial begin
-        #500000;
+        #500000ns;
         $display("TIMEOUT - simulation hung");
         $finish;
     end
