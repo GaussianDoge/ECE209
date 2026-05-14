@@ -1,6 +1,7 @@
 module SIMD_ALU_8bit_2way (
     input  logic clk,
     input  logic rst,
+    input  logic input_valid,
     input  logic [3:0] a,
     input  logic [3:0] b,
     input  logic [1:0] alu_sel,
@@ -34,7 +35,7 @@ module SIMD_ALU_8bit_2way (
             valid_first  <= 1'b0;
             valid_second <= 1'b0;
 
-            if (in_count < 4) begin
+            if (in_count < 4 && input_valid) begin
                 if (in_count == 3) begin
                     alu_sel_reg <= alu_sel;
                 end
@@ -42,7 +43,7 @@ module SIMD_ALU_8bit_2way (
                 a_reg    <= {a, a_reg[15:4]};
                 b_reg    <= {b, b_reg[15:4]};
                 in_count <= in_count + 1'b1;
-            end else begin
+            end else if (in_count == 4 && !input_valid) begin
                 if (out_count == 1'b0) begin
                     result      <= alu_result[7:0];
                     valid_first <= 1'b1;
@@ -53,6 +54,7 @@ module SIMD_ALU_8bit_2way (
                     in_count     <= '0;
                     out_count    <= 1'b0;
                 end
+            end else begin
             end
         end
     end

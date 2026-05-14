@@ -4,6 +4,7 @@ module chip_top (
 
     input  wire clk,
     input  wire rst,
+    input  wire input_valid,
     input  wire [3:0] a,
     input  wire [3:0] b,
     input  wire [1:0] alu_sel,
@@ -15,6 +16,7 @@ module chip_top (
     SIMD_ALU_8bit_2way u_core (
         .clk(clk),
         .rst(rst),
+        .input_valid(input_valid),
         .a(a),
         .b(b),
         .alu_sel(alu_sel),
