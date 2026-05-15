@@ -10,15 +10,17 @@ module core #(
 
     input  logic [7:0]  instr_byte_in,
     input  logic        instr_byte_valid,
-    output logic        instr_byte_ready,
 
     output logic        illegal_insn,
-    output logic [31:0] write_back_data
+    output logic [31:0] write_back_data,
+    output logic        write_back_valid
 );
   import sc_pkg::*;
 
   logic        core_rst;
   logic        cpu_run_en;
+  logic        instr_execute_en;
+  logic        is_init;
 
   logic        imem_we;
   logic [IMEM_AW-1:0] imem_waddr;
@@ -76,7 +78,8 @@ module core #(
   logic [31:0] wb_data;
 
   assign core_rst   = rst | load_mode;
-  assign cpu_run_en = cpu_en & ~load_mode;
+  assign cpu_run_en       = cpu_en & ~load_mode;
+  assign instr_execute_en = cpu_run_en && is_init && !decode_illegal;
 
   //*****************************************************
   // load instructions into instruction memory
@@ -88,7 +91,6 @@ module core #(
       .load_mode    (load_mode),
       .in_data      (instr_byte_in),
       .in_valid     (instr_byte_valid),
-      .in_ready     (instr_byte_ready),
       .imem_we_o    (imem_we),
       .imem_waddr_o (imem_waddr),
       .imem_wdata_o (imem_wdata)
@@ -116,8 +118,6 @@ module core #(
 
   assign pc_plus4      = pc + 32'd4;
   assign branch_target = pc + imm_b;
-  logic is_init;
-
   always_ff @(posedge clk or posedge core_rst) begin
     if (core_rst) begin
       pc <= 32'b0;
@@ -139,9 +139,10 @@ module core #(
       .rs2_addr        (rs2),
       .rd_addr         (rd),
       .rd_wdata        (wb_data),
-      .rd_write_enable (reg_write && cpu_run_en && !decode_illegal && (rd != 5'd0)),
+      .rd_write_enable (cpu_run_en && reg_write && instr_execute_en && (rd != 5'd0)),
       .rs1_rdata       (rs1_data),
-      .rs2_rdata       (rs2_data)
+      .rs2_rdata       (rs2_data),
+      .write_back_valid (write_back_valid)
   );
 
   imm_gen u_imm_gen (
@@ -203,6 +204,7 @@ module core #(
 
   // ALU
   alu u_alu (
+      .en      (cpu_run_en),
       .a       (rs1_data),
       .b       (alu_b),
       .alu_sel (alu_sel),
@@ -237,8 +239,8 @@ module core #(
     endcase
   end
 
-  assign data_mem_req      = (mem_read | mem_write) && cpu_run_en && !decode_illegal;
-  assign data_mem_write_en = mem_write && cpu_run_en && !decode_illegal;
+  assign data_mem_req      = (mem_read | mem_write) && instr_execute_en;
+  assign data_mem_write_en = mem_write && instr_execute_en && cpu_run_en;
 
   data_memory #(
       .DATA_MEM_BYTES(DATA_MEM_BYTES)
@@ -287,6 +289,8 @@ module core #(
       .out (wb_data)
   );
 
-  assign illegal_insn     = decode_illegal && cpu_run_en;
-  assign write_back_data = wb_data;
+
+  assign write_back_data  = cpu_run_en ? wb_data : write_back_data;
+  assign illegal_insn      = decode_illegal && cpu_run_en && is_init;
+
 endmodule

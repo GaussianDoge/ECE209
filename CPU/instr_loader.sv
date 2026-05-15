@@ -7,7 +7,6 @@ module instr_loader #(
     input  logic               load_mode,
     input  logic [7:0]         in_data,
     input  logic               in_valid,
-    output logic               in_ready,
     output logic               imem_we_o,
     output logic [IMEM_AW-1:0] imem_waddr_o,
     output logic [31:0]        imem_wdata_o
@@ -16,8 +15,6 @@ module instr_loader #(
   logic [7:0] b0_q, b1_q, b2_q;
   logic [IMEM_AW-1:0] word_addr_q;
   logic load_mode_q;
-
-  assign in_ready = load_mode;
 
   always_ff @(posedge clk or posedge rst) begin
     if (rst) begin

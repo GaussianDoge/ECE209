@@ -10,12 +10,28 @@ module chip_top #(
     input  logic        load_mode,
     input  logic        cpu_en,
 
+    input  logic        debug_stream_mode,
+
     input  logic [7:0]  instr_byte_in,
     input  logic        instr_byte_valid,
-    output logic        instr_byte_ready,
 
-    output logic [31:0] write_back_data
+    output logic [7:0]  stream_data_out,
+    output logic        stream_valid_out
 );
+
+  logic [31:0] write_back_data;
+  logic        write_back_valid;
+
+  logic        stream_busy;
+
+  logic        debug_stream_stall;
+  logic        core_cpu_en;
+
+  // Stall the CPU while stream_out
+  // stream_done is high during the final byte, so the CPU can resume on the
+  assign debug_stream_stall = debug_stream_mode && (write_back_valid || stream_busy);
+
+  assign core_cpu_en = cpu_en && !load_mode && !debug_stream_stall;
 
   core #(
       .IMEM_WORDS     (IMEM_WORDS),
@@ -24,13 +40,25 @@ module chip_top #(
       .clk              (clk),
       .rst              (rst),
       .load_mode        (load_mode),
-      .cpu_en           (cpu_en),
+      .cpu_en           (core_cpu_en),
 
       .instr_byte_in    (instr_byte_in),
       .instr_byte_valid (instr_byte_valid),
-      .instr_byte_ready (instr_byte_ready),
 
-      .write_back_data  (write_back_data)
+      .illegal_insn     (),
+      .write_back_data  (write_back_data),
+      .write_back_valid (write_back_valid)
+  );
+
+  stream_out u_stream_out (
+      .clk            (clk),
+      .rst            (rst),
+      .debug_mode     (debug_stream_mode),
+      .input_valid    (write_back_valid),
+      .data_in        (write_back_data),
+      .stream_out_data (stream_data_out),
+      .valid_out      (stream_valid_out),
+      .busy           (stream_busy)
   );
 
 endmodule
