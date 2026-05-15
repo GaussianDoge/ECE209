@@ -16,14 +16,19 @@ module core_tb;
 
   logic [31:0] write_back_data;
 
+  supply1 VDD;
+  supply0 VSS;
+
   int fail_count;
 
   assign cpu_en = (!rst && !load_mode);
 
-  core #(
+  chip_top #(
       .IMEM_WORDS     (IMEM_WORDS),
       .DATA_MEM_BYTES (DATA_MEM_BYTES)
   ) dut (
+      .VDD              (VDD),
+      .VSS              (VSS),
       .clk              (clk),
       .rst              (rst),
       .load_mode        (load_mode),
@@ -38,7 +43,7 @@ module core_tb;
 
   initial begin
     clk = 1'b0;
-    forever #5 clk = ~clk;
+    forever #5ns clk = ~clk;
   end
 
   localparam logic [6:0] OPC_LUI    = 7'b0110111;
@@ -121,13 +126,20 @@ module core_tb;
     enc_u = {imm20, rd, opcode};
   endfunction
 
+  // Internal register-file reads are valid only in RTL simulation.
+  // In sim-syn/sim-par, synthesis may rename/flatten u_regfile.regs, so do not
+  // compile any cross-module reference to that RTL array unless RTL_SIM is set.
   function automatic logic [31:0] read_reg(input int unsigned reg_index);
     begin
+`ifdef RTL_SIM
       if (reg_index == 0) begin
         read_reg = 32'b0;
       end else begin
-        read_reg = dut.u_regfile.regs[reg_index];
+        read_reg = dut.u_core.u_regfile.regs[reg_index];
       end
+`else
+      read_reg = 32'hxxxx_xxxx;
+`endif
     end
   endfunction
 
@@ -178,15 +190,22 @@ module core_tb;
       input logic [31:0] expected_pc_after
   );
     begin
+      // Wait a little after the previous posedge/negedge so gate/unit-delay
+      // combinational logic has time to settle before sampling write_back_data.
       #1;
 
       $display("--------------------------------------------------");
       $display("[%0t] Checking %s", $time, instr_name);
+`ifdef RTL_SIM
       $display("PC before = 0x%08h, write_back_data = 0x%08h",
-               dut.pc, write_back_data);
+               dut.u_core.pc, write_back_data);
 
-      expect_equal({instr_name, " PC before"}, dut.pc, expected_pc_before);
+      expect_equal({instr_name, " PC before"}, dut.u_core.pc, expected_pc_before);
+`else
+      $display("write_back_data = 0x%08h", write_back_data);
+`endif
 
+      // This is a real top-level output, so it is safe for RTL and sim-syn.
       if (check_wb) begin
         expect_equal({instr_name, " write_back_data"},
                      write_back_data,
@@ -196,23 +215,34 @@ module core_tb;
       @(posedge clk);
       #1;
 
-      $display("PC after  = 0x%08h", dut.pc);
+`ifdef RTL_SIM
+      $display("PC after  = 0x%08h", dut.u_core.pc);
 
-      expect_equal({instr_name, " PC after"}, dut.pc, expected_pc_after);
+      expect_equal({instr_name, " PC after"}, dut.u_core.pc, expected_pc_after);
 
       if (check_reg) begin
         expect_equal({instr_name, " regfile x", $sformatf("%0d", reg_index)},
                      read_reg(reg_index),
                      expected_reg_value);
       end
+`else
+      // In synthesized simulation, do not read dut.u_core.pc or
+      // dut.u_core.u_regfile.regs. Those are not guaranteed to exist after synthesis.
+`endif
 
       @(negedge clk);
     end
   endtask
 
   initial begin
-    $dumpfile("core_tb.vcd");
-    $dumpvars(0, core_tb);
+    `ifdef FSDB
+      $fsdbDumpfile("waveform.fsdb");
+      $fsdbDumpvars(0, core_tb);
+      $fsdbDumpMDA();
+    `else
+      $dumpfile("waveform.fsdb");
+      $dumpvars(0, core_tb);
+    `endif
 
     fail_count       = 0;
 
@@ -268,8 +298,13 @@ module core_tb;
 
     @(negedge clk);
 
+`ifdef RTL_SIM
     $display("[%0t] Start CPU run: rst=%b load_mode=%b cpu_en=%b pc=0x%08h",
-             $time, rst, load_mode, cpu_en, dut.pc);
+             $time, rst, load_mode, cpu_en, dut.u_core.pc);
+`else
+    $display("[%0t] Start CPU run: rst=%b load_mode=%b cpu_en=%b",
+             $time, rst, load_mode, cpu_en);
+`endif
 
     check_instr_step("LUI x1",
                      32'h00000000,

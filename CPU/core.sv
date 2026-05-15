@@ -116,11 +116,12 @@ module core #(
 
   assign pc_plus4      = pc + 32'd4;
   assign branch_target = pc + imm_b;
-  logic is_init = 1'b0;
+  logic is_init;
 
   always_ff @(posedge clk or posedge core_rst) begin
     if (core_rst) begin
       pc <= 32'b0;
+      is_init <= 1'b0;
     end else if (cpu_run_en && !decode_illegal && is_init) begin
       pc <= pc_next;
     end else if (cpu_run_en && !decode_illegal && !is_init) begin
