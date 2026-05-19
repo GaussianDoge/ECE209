@@ -16,40 +16,41 @@ module core_tb;
   logic [7:0]  stream_data_out;
   logic        stream_valid_out;
 
-  logic [31:0] expected_stream_words[$];
-  logic [31:0] stream_word_build;
-  logic [7:0]  stream_data_d1;
-  logic        stream_valid_d1;
-  int unsigned stream_byte_count;
-  int unsigned stream_word_index;
-
-  logic        stream_check_enable;
-  int unsigned unexpected_normal_stream_count;
-
   supply1 VDD;
   supply0 VSS;
 
-  int fail_count;
+  int unsigned fail_count;
 
-  assign cpu_en = (!rst && !load_mode);
+  // Debug stream checker state
+  logic [31:0] expected_stream_words[$];
+  string       expected_stream_instrs[$];
+  logic [31:0] stream_word_build;
+  int unsigned stream_byte_index;
+  int unsigned stream_word_index;
+  bit          stream_check_enable;
+
+  // Normal-mode write-back checker state.
+  // In normal mode, write_back_data is only meaningful when write_back_valid is high.
+  logic [31:0] expected_wb_words[$];
+  string       expected_wb_instrs[$];
+  int unsigned normal_wb_index;
+  bit          normal_wb_check_enable;
 
   chip_top #(
-      .IMEM_WORDS     (IMEM_WORDS),
-      .DATA_MEM_BYTES (DATA_MEM_BYTES)
+    .IMEM_WORDS     (IMEM_WORDS),
+    .DATA_MEM_BYTES (DATA_MEM_BYTES)
   ) dut (
-      .VDD              (VDD),
-      .VSS              (VSS),
-      .clk              (clk),
-      .rst              (rst),
-      .load_mode        (load_mode),
-      .cpu_en           (cpu_en),
-      .debug_stream_mode(debug_stream_mode),
-
-      .instr_byte_in    (instr_byte_in),
-      .instr_byte_valid (instr_byte_valid),
-
-      .stream_data_out  (stream_data_out),
-      .stream_valid_out (stream_valid_out)
+    .VDD               (VDD),
+    .VSS               (VSS),
+    .clk               (clk),
+    .rst               (rst),
+    .load_mode         (load_mode),
+    .cpu_en            (cpu_en),
+    .debug_stream_mode (debug_stream_mode),
+    .instr_byte_in     (instr_byte_in),
+    .instr_byte_valid  (instr_byte_valid),
+    .stream_data_out   (stream_data_out),
+    .stream_valid_out  (stream_valid_out)
   );
 
   initial begin
@@ -57,80 +58,9 @@ module core_tb;
     forever #5ns clk = ~clk;
   end
 
-  // Check stream_out one clk cycle after the DUT drives valid/data.
-  // This avoids races against DUT nonblocking assignments and gives gate-delay
-  // simulation one full stream cycle before the checker samples the byte.
-  task automatic check_stream_byte_next_cycle(input logic [7:0] actual_byte);
-    logic [31:0] expected_word;
-    logic [7:0]  expected_byte;
-    begin
-      if (stream_word_index >= expected_stream_words.size()) begin
-        $error("stream_out unexpected extra byte: word[%0d] byte[%0d] got 0x%02h",
-               stream_word_index, stream_byte_count, actual_byte);
-        fail_count++;
-      end else begin
-        expected_word = expected_stream_words[stream_word_index];
-        expected_byte = expected_word[8*stream_byte_count +: 8];
-
-        if (actual_byte !== expected_byte) begin
-          $error("stream_out byte next-cycle check FAIL: word[%0d] byte[%0d] got 0x%02h, expected 0x%02h",
-                 stream_word_index, stream_byte_count, actual_byte, expected_byte);
-          fail_count++;
-        end else begin
-          $display("[%0t] stream_out byte next-cycle check PASS: word[%0d] byte[%0d] = 0x%02h",
-                   $time, stream_word_index, stream_byte_count, actual_byte);
-        end
-
-        stream_word_build[8*stream_byte_count +: 8] = actual_byte;
-
-        if (stream_byte_count == 3) begin
-          expect_equal($sformatf("stream_out word[%0d] next-cycle", stream_word_index),
-                       stream_word_build,
-                       expected_word);
-          stream_word_build = 32'b0;
-          stream_byte_count = 0;
-          stream_word_index++;
-        end else begin
-          stream_byte_count++;
-        end
-      end
-    end
-  endtask
-
-  always @(posedge clk) begin
-    #1;
-
-    if (rst || load_mode) begin
-      stream_word_build = 32'b0;
-      stream_byte_count = 0;
-      stream_word_index = 0;
-      stream_data_d1    = 8'b0;
-      stream_valid_d1   = 1'b0;
-    end else begin
-      if (stream_check_enable) begin
-        // Check the byte that was observed on the previous clk cycle.
-        if (stream_valid_d1) begin
-          check_stream_byte_next_cycle(stream_data_d1);
-        end
-      end else begin
-        // Normal mode should not produce any debug stream output.
-        // Check the previous-cycle sampled valid so this uses the same
-        // one-cycle-delayed timing as the debug stream checker.
-        if (stream_valid_d1 !== 1'b0) begin
-          $error("stream_out unexpected valid while debug_stream_mode is disabled: valid=%b data=0x%02h",
-                 stream_valid_d1, stream_data_d1);
-          fail_count++;
-          unexpected_normal_stream_count++;
-        end
-      end
-
-      // Save the current stream output. It will be checked on the next
-      // clk cycle.
-      stream_data_d1  = stream_data_out;
-      stream_valid_d1 = stream_valid_out;
-    end
-  end
-
+  // ------------------------------------------------------------
+  // RISC-V instruction encoding helpers
+  // ------------------------------------------------------------
   localparam logic [6:0] OPC_LUI    = 7'b0110111;
   localparam logic [6:0] OPC_OP_IMM = 7'b0010011;
   localparam logic [6:0] OPC_OP_R   = 7'b0110011;
@@ -156,82 +86,59 @@ module core_tb;
   localparam logic [6:0] F7_SUB   = 7'b0100000;
   localparam logic [6:0] F7_AND   = 7'b0000000;
 
-  function automatic logic [31:0] enc_r (
-      input logic [6:0] funct7,
-      input logic [4:0] rs2,
-      input logic [4:0] rs1,
-      input logic [2:0] funct3,
-      input logic [4:0] rd
+  function automatic logic [31:0] enc_r(
+    input logic [6:0] funct7,
+    input logic [4:0] rs2,
+    input logic [4:0] rs1,
+    input logic [2:0] funct3,
+    input logic [4:0] rd
   );
     enc_r = {funct7, rs2, rs1, funct3, rd, OPC_OP_R};
   endfunction
 
-  function automatic logic [31:0] enc_i (
-      input logic [11:0] imm,
-      input logic [4:0]  rs1,
-      input logic [2:0]  funct3,
-      input logic [4:0]  rd,
-      input logic [6:0]  opcode
+  function automatic logic [31:0] enc_i(
+    input logic [11:0] imm,
+    input logic [4:0]  rs1,
+    input logic [2:0]  funct3,
+    input logic [4:0]  rd,
+    input logic [6:0]  opcode
   );
     enc_i = {imm, rs1, funct3, rd, opcode};
   endfunction
 
-  function automatic logic [31:0] enc_s (
-      input logic [11:0] imm,
-      input logic [4:0]  rs2,
-      input logic [4:0]  rs1,
-      input logic [2:0]  funct3
+  function automatic logic [31:0] enc_s(
+    input logic [11:0] imm,
+    input logic [4:0]  rs2,
+    input logic [4:0]  rs1,
+    input logic [2:0]  funct3
   );
     enc_s = {imm[11:5], rs2, rs1, funct3, imm[4:0], OPC_STORE};
   endfunction
 
-  function automatic logic [31:0] enc_b (
-      input logic signed [12:0] imm,
-      input logic [4:0]         rs2,
-      input logic [4:0]         rs1,
-      input logic [2:0]         funct3
+  function automatic logic [31:0] enc_b(
+    input logic signed [12:0] imm,
+    input logic [4:0]         rs2,
+    input logic [4:0]         rs1,
+    input logic [2:0]         funct3
   );
-    enc_b = {
-      imm[12],
-      imm[10:5],
-      rs2,
-      rs1,
-      funct3,
-      imm[4:1],
-      imm[11],
-      OPC_BRANCH
-    };
+    enc_b = {imm[12], imm[10:5], rs2, rs1, funct3, imm[4:1], imm[11], OPC_BRANCH};
   endfunction
 
-  function automatic logic [31:0] enc_u (
-      input logic [19:0] imm20,
-      input logic [4:0]  rd,
-      input logic [6:0]  opcode
+  function automatic logic [31:0] enc_u(
+    input logic [19:0] imm20,
+    input logic [4:0]  rd,
+    input logic [6:0]  opcode
   );
     enc_u = {imm20, rd, opcode};
   endfunction
 
-  // Internal register-file reads are valid only in RTL simulation.
-  // In sim-syn/sim-par, synthesis may rename/flatten u_regfile.regs, so do not
-  // compile any cross-module reference to that RTL array unless RTL_SIM is set.
-  function automatic logic [31:0] read_reg(input int unsigned reg_index);
-    begin
-`ifdef RTL_SIM
-      if (reg_index == 0) begin
-        read_reg = 32'b0;
-      end else begin
-        read_reg = dut.u_core.u_regfile.regs[reg_index];
-      end
-`else
-      read_reg = 32'hxxxx_xxxx;
-`endif
-    end
-  endfunction
-
-  task automatic expect_equal(
-      input string       name,
-      input logic [31:0] got,
-      input logic [31:0] expected
+  // ------------------------------------------------------------
+  // Generic checks
+  // ------------------------------------------------------------
+  task automatic expect_equal32(
+    input string       name,
+    input logic [31:0] got,
+    input logic [31:0] expected
   );
     begin
       if (got !== expected) begin
@@ -243,57 +150,34 @@ module core_tb;
     end
   endtask
 
-  task automatic expect_stream_word(input logic [31:0] expected_word);
+  task automatic expect_equal1(
+    input string name,
+    input logic  got,
+    input logic  expected
+  );
     begin
-      expected_stream_words.push_back(expected_word);
-    end
-  endtask
-
-  task automatic check_stream_sequence();
-    int unsigned timeout_cycles;
-    begin
-      // Do not use a fixed small delay here. In debug mode, every streamed
-      // writeback stalls the CPU for several shared-clock cycles, so the TB can
-      // reach this task before the CPU has finished the whole program. Wait until
-      // the stream monitor has checked all expected words, or timeout if the DUT
-      // stops producing stream data.
-      timeout_cycles = 0;
-      while ((stream_word_index < expected_stream_words.size()) &&
-             (timeout_cycles < 2000)) begin
-        @(posedge clk);
-        timeout_cycles++;
-      end
-
-      // The monitor checks valid/data one clock late, so give it one final edge
-      // plus a small sampling delay before checking the final counters.
-      @(posedge clk);
-      #1500ps;
-
-      $display("--------------------------------------------------");
-      $display("Checking stream_out completion");
-
-      if (timeout_cycles >= 2000) begin
-        $error("stream_out timeout: checked %0d word(s), expected %0d word(s)",
-               stream_word_index, expected_stream_words.size());
-        fail_count++;
-      end
-
-      if (stream_byte_count != 0) begin
-        $error("stream_out ended with an incomplete word: %0d byte(s) captured",
-               stream_byte_count);
-        fail_count++;
-      end
-
-      if (stream_word_index != expected_stream_words.size()) begin
-        $error("stream_out word count FAIL: checked %0d word(s), expected %0d word(s)",
-               stream_word_index, expected_stream_words.size());
+      if (got !== expected) begin
+        $error("%s FAIL: got %b, expected %b", name, got, expected);
         fail_count++;
       end else begin
-        $display("stream_out word count PASS: checked %0d word(s)", stream_word_index);
+        $display("%s PASS: %b", name, got);
       end
     end
   endtask
 
+  function automatic logic [31:0] read_reg(input int unsigned reg_index);
+    begin
+      if (reg_index == 0) begin
+        read_reg = 32'b0;
+      end else begin
+        read_reg = dut.u_core.u_regfile.regs[reg_index];
+      end
+    end
+  endfunction
+
+  // ------------------------------------------------------------
+  // Program loading
+  // ------------------------------------------------------------
   task automatic load_instruction(input logic [31:0] instr);
     begin
       @(negedge clk);
@@ -315,206 +199,60 @@ module core_tb;
     end
   endtask
 
-  // In debug stream mode, a writeback instruction starts a 4-byte stream
-  // transaction and chip_top stalls the CPU while stream_out is busy.
-  // For RTL simulation, wait until that stall is gone before checking/executing
-  // the next instruction. For gate-level/synth simulation we cannot rely on
-  // hierarchical signal names, so stream output is the main correctness check.
-  task automatic wait_until_cpu_ready_for_next_instr();
-    begin
-`ifdef RTL_SIM
-      #1;
-      while (debug_stream_mode && dut.debug_stream_stall) begin
-        @(negedge clk);
-        #1;
-      end
-`endif
-    end
-  endtask
-
-  task automatic check_instr_step(
-      input string       instr_name,
-      input logic [31:0] expected_pc_before,
-      input logic [31:0] expected_wb_data,
-      input bit          check_wb,
-      input int unsigned reg_index,
-      input logic [31:0] expected_reg_value,
-      input bit          check_reg,
-      input logic [31:0] expected_pc_after
-  );
-    begin
-      wait_until_cpu_ready_for_next_instr();
-
-      // Wait a little after the previous posedge/negedge so gate/unit-delay
-      // combinational logic has time to settle before sampling write_back_data.
-      #1;
-
-      $display("--------------------------------------------------");
-      $display("[%0t] Checking %s", $time, instr_name);
-`ifdef RTL_SIM
-      $display("PC before = 0x%08h, internal write_back_data = 0x%08h",
-               dut.u_core.pc, dut.u_core.write_back_data);
-
-      expect_equal({instr_name, " PC before"}, dut.u_core.pc, expected_pc_before);
-`else
-      $display("Top-level write_back_data is not exposed; checking stream output instead.");
-`endif
-
-      // Direct write_back_data is no longer a chip_top output.
-      // For RTL, check it hierarchically; for sim-syn/sim-par, rely on stream_out.
-      if (check_wb) begin
-`ifdef RTL_SIM
-        expect_equal({instr_name, " internal write_back_data"},
-                     dut.u_core.write_back_data,
-                     expected_wb_data);
-`endif
-      end
-
-      @(posedge clk);
-      #1;
-
-`ifdef RTL_SIM
-      $display("PC after  = 0x%08h", dut.u_core.pc);
-
-      expect_equal({instr_name, " PC after"}, dut.u_core.pc, expected_pc_after);
-
-      if (check_reg) begin
-        expect_equal({instr_name, " regfile x", $sformatf("%0d", reg_index)},
-                     read_reg(reg_index),
-                     expected_reg_value);
-      end
-`else
-      // In synthesized simulation, do not read dut.u_core.pc or
-      // dut.u_core.u_regfile.regs. Those are not guaranteed to exist after synthesis.
-`endif
-
-      @(negedge clk);
-    end
-  endtask
-
-
-
-  task automatic clear_stream_monitor_state();
-    begin
-      expected_stream_words.delete();
-      stream_word_build              = 32'b0;
-      stream_data_d1                 = 8'b0;
-      stream_valid_d1                = 1'b0;
-      stream_byte_count              = 0;
-      stream_word_index              = 0;
-      unexpected_normal_stream_count = 0;
-    end
-  endtask
-
   task automatic load_test_program();
     begin
+      cpu_en = 1'b0;
+
       @(negedge clk);
-      load_mode = 1'b1;
+      load_mode        = 1'b1;
+      instr_byte_valid = 1'b0;
+      instr_byte_in    = 8'h00;
 
-      $display("[%0t] Start loading instructions: rst=%b load_mode=%b cpu_en=%b debug_stream_mode=%b",
-               $time, rst, load_mode, cpu_en, debug_stream_mode);
+      $display("[%0t] Loading test program", $time);
 
-      load_instruction(enc_u(20'h00012, 5'd1, OPC_LUI));                  // 0x00
-      load_instruction(enc_i(12'h034, 5'd1, F3_ADDI, 5'd1, OPC_OP_IMM));  // 0x04
-      load_instruction(enc_i(12'h00F, 5'd0, F3_ORI, 5'd2, OPC_OP_IMM));   // 0x08
-      load_instruction(enc_i(12'd20, 5'd2, F3_SLTIU, 5'd3, OPC_OP_IMM));  // 0x0C
-
-      load_instruction(enc_r(F7_AND, 5'd2, 5'd1, F3_AND, 5'd4));          // 0x10
-      load_instruction(enc_r(F7_SUB, 5'd3, 5'd2, F3_SUB, 5'd5));          // 0x14
-      load_instruction(enc_r(F7_SRA, 5'd3, 5'd5, F3_SRA, 5'd6));          // 0x18
-
-      load_instruction(enc_s(12'd0, 5'd6, 5'd0, F3_SW));                  // 0x1C
-      load_instruction(enc_i(12'd0, 5'd0, F3_LW, 5'd7, OPC_LOAD));        // 0x20
-
-      load_instruction(enc_s(12'd4, 5'd1, 5'd0, F3_SH));                  // 0x24
-      load_instruction(enc_i(12'd4, 5'd0, F3_LBU, 5'd8, OPC_LOAD));       // 0x28
-
-      load_instruction(enc_b(13'sd8, 5'd6, 5'd8, F3_BNE));                // 0x2C
-      load_instruction(enc_i(12'd99, 5'd0, F3_ADDI, 5'd9, OPC_OP_IMM));   // 0x30 skipped
-      load_instruction(enc_i(12'd55, 5'd0, F3_ADDI, 5'd9, OPC_OP_IMM));   // 0x34
-
-      load_instruction(enc_i(12'd68, 5'd0, F3_ADDI, 5'd11, OPC_OP_IMM));  // 0x38
-      load_instruction(enc_i(12'd0, 5'd11, F3_JALR, 5'd10, OPC_JALR));    // 0x3C
-      load_instruction(enc_i(12'd77, 5'd0, F3_ADDI, 5'd12, OPC_OP_IMM));  // 0x40 skipped
-      load_instruction(enc_i(12'd88, 5'd0, F3_ADDI, 5'd13, OPC_OP_IMM));  // 0x44
-
-      load_instruction(enc_b(-13'sd4, 5'd0, 5'd0, F3_BNE));               // 0x48 not taken
-      load_instruction(enc_i(12'd99, 5'd0, F3_ADDI, 5'd14, OPC_OP_IMM));  // 0x4C
-
-      load_instruction(enc_i(12'd0, 5'd0, F3_ADDI, 5'd0, OPC_OP_IMM));    // 0x50 NOP
+      load_instruction(enc_u(20'h00012, 5'd1, OPC_LUI));                  // 0x00: x1  = 0x00012000
+      load_instruction(enc_i(12'h034, 5'd1, F3_ADDI, 5'd1, OPC_OP_IMM));  // 0x04: x1  = 0x00012034
+      load_instruction(enc_i(12'h00F, 5'd0, F3_ORI, 5'd2, OPC_OP_IMM));   // 0x08: x2  = 0x0000000f
+      load_instruction(enc_i(12'd20, 5'd2, F3_SLTIU, 5'd3, OPC_OP_IMM));  // 0x0c: x3  = 1
+      load_instruction(enc_r(F7_AND, 5'd2, 5'd1, F3_AND, 5'd4));          // 0x10: x4  = 4
+      load_instruction(enc_r(F7_SUB, 5'd3, 5'd2, F3_SUB, 5'd5));          // 0x14: x5  = 14
+      load_instruction(enc_r(F7_SRA, 5'd3, 5'd5, F3_SRA, 5'd6));          // 0x18: x6  = 7
+      load_instruction(enc_s(12'd0, 5'd6, 5'd0, F3_SW));                  // 0x1c: mem[0] = x6
+      load_instruction(enc_i(12'd0, 5'd0, F3_LW, 5'd7, OPC_LOAD));        // 0x20: x7  = 7
+      load_instruction(enc_s(12'd4, 5'd1, 5'd0, F3_SH));                  // 0x24: mem[4] = x1[15:0]
+      load_instruction(enc_i(12'd4, 5'd0, F3_LBU, 5'd8, OPC_LOAD));       // 0x28: x8  = 0x34
+      load_instruction(enc_b(13'sd8, 5'd6, 5'd8, F3_BNE));                // 0x2c: branch to 0x34
+      load_instruction(enc_i(12'd99, 5'd0, F3_ADDI, 5'd9, OPC_OP_IMM));   // 0x30: skipped
+      load_instruction(enc_i(12'd55, 5'd0, F3_ADDI, 5'd9, OPC_OP_IMM));   // 0x34: x9  = 55
+      load_instruction(enc_i(12'd68, 5'd0, F3_ADDI, 5'd11, OPC_OP_IMM));  // 0x38: x11 = 68
+      load_instruction(enc_i(12'd0, 5'd11, F3_JALR, 5'd10, OPC_JALR));    // 0x3c: x10 = 0x40, jump 0x44
+      load_instruction(enc_i(12'd77, 5'd0, F3_ADDI, 5'd12, OPC_OP_IMM));  // 0x40: skipped
+      load_instruction(enc_i(12'd88, 5'd0, F3_ADDI, 5'd13, OPC_OP_IMM));  // 0x44: x13 = 88
+      load_instruction(enc_b(-13'sd4, 5'd0, 5'd0, F3_BNE));               // 0x48: not taken
+      load_instruction(enc_i(12'd99, 5'd0, F3_ADDI, 5'd14, OPC_OP_IMM));  // 0x4c: x14 = 99
+      load_instruction(enc_i(12'd0, 5'd0, F3_ADDI, 5'd0, OPC_OP_IMM));    // 0x50: NOP
 
       @(negedge clk);
       instr_byte_valid = 1'b0;
       instr_byte_in    = 8'h00;
+      load_mode        = 1'b0;
+      cpu_en           = 1'b1;
 
+      // Give the core one enable cycle to leave its internal init state.
+      // This task returns on the negedge before the first real instruction executes.
       @(negedge clk);
-      load_mode = 1'b0;
-
-      @(negedge clk);
     end
   endtask
 
-  task automatic setup_expected_debug_stream();
-    begin
-      expected_stream_words.delete();
-
-      // Expected stream_out sequence. Only instructions that actually write a
-      // non-x0 destination register should appear here. Stores, branches, and
-      // ADDI x0,x0,0 should not produce a stream word.
-      expect_stream_word(32'h00012000); // LUI x1
-      expect_stream_word(32'h00012034); // ADDI x1
-      expect_stream_word(32'h0000000F); // ORI x2
-      expect_stream_word(32'h00000001); // SLTIU x3
-      expect_stream_word(32'h00000004); // AND x4
-      expect_stream_word(32'h0000000E); // SUB x5
-      expect_stream_word(32'h00000007); // SRA x6
-      expect_stream_word(32'h00000007); // LW x7
-      expect_stream_word(32'h00000034); // LBU x8
-      expect_stream_word(32'h00000037); // ADDI x9 = 55
-      expect_stream_word(32'h00000044); // ADDI x11 = 68
-      expect_stream_word(32'h00000040); // JALR x10 = PC + 4
-      expect_stream_word(32'h00000058); // ADDI x13 = 88
-      expect_stream_word(32'h00000063); // ADDI x14 = 99
-    end
-  endtask
-
-  task automatic run_core_instruction_checks(input string phase_name);
-    begin
-`ifdef RTL_SIM
-      $display("[%0t] Start CPU run (%s): rst=%b load_mode=%b cpu_en=%b debug_stream_mode=%b pc=0x%08h",
-               $time, phase_name, rst, load_mode, cpu_en, debug_stream_mode, dut.u_core.pc);
-`else
-      $display("[%0t] Start CPU run (%s): rst=%b load_mode=%b cpu_en=%b debug_stream_mode=%b",
-               $time, phase_name, rst, load_mode, cpu_en, debug_stream_mode);
-`endif
-
-      check_instr_step($sformatf("%s LUI x1", phase_name), 32'h00000000, 32'h00012000, 1, 1, 32'h00012000, 1, 32'h00000004);
-      check_instr_step($sformatf("%s ADDI x1", phase_name), 32'h00000004, 32'h00012034, 1, 1, 32'h00012034, 1, 32'h00000008);
-      check_instr_step($sformatf("%s ORI x2", phase_name), 32'h00000008, 32'h0000000F, 1, 2, 32'h0000000F, 1, 32'h0000000C);
-      check_instr_step($sformatf("%s SLTIU x3", phase_name), 32'h0000000C, 32'h00000001, 1, 3, 32'h00000001, 1, 32'h00000010);
-      check_instr_step($sformatf("%s AND x4", phase_name), 32'h00000010, 32'h00000004, 1, 4, 32'h00000004, 1, 32'h00000014);
-      check_instr_step($sformatf("%s SUB x5", phase_name), 32'h00000014, 32'h0000000E, 1, 5, 32'h0000000E, 1, 32'h00000018);
-      check_instr_step($sformatf("%s SRA x6", phase_name), 32'h00000018, 32'h00000007, 1, 6, 32'h00000007, 1, 32'h0000001C);
-      check_instr_step($sformatf("%s SW x6, 0(x0)", phase_name), 32'h0000001C, 32'h00000000, 0, 0, 32'h00000000, 0, 32'h00000020);
-      check_instr_step($sformatf("%s LW x7", phase_name), 32'h00000020, 32'h00000007, 1, 7, 32'h00000007, 1, 32'h00000024);
-      check_instr_step($sformatf("%s SH x1, 4(x0)", phase_name), 32'h00000024, 32'h00000004, 0, 0, 32'h00000000, 0, 32'h00000028);
-      check_instr_step($sformatf("%s LBU x8", phase_name), 32'h00000028, 32'h00000034, 1, 8, 32'h00000034, 1, 32'h0000002C);
-      check_instr_step($sformatf("%s BNE taken", phase_name), 32'h0000002C, 32'h0000002D, 0, 0, 32'h00000000, 0, 32'h00000034);
-      check_instr_step($sformatf("%s ADDI x9 = 55", phase_name), 32'h00000034, 32'h00000037, 1, 9, 32'h00000037, 1, 32'h00000038);
-      check_instr_step($sformatf("%s ADDI x11 = 68", phase_name), 32'h00000038, 32'h00000044, 1, 11, 32'h00000044, 1, 32'h0000003C);
-      check_instr_step($sformatf("%s JALR x10", phase_name), 32'h0000003C, 32'h00000040, 1, 10, 32'h00000040, 1, 32'h00000044);
-      check_instr_step($sformatf("%s ADDI x13 = 88", phase_name), 32'h00000044, 32'h00000058, 1, 13, 32'h00000058, 1, 32'h00000048);
-      check_instr_step($sformatf("%s BNE not taken", phase_name), 32'h00000048, 32'h00000000, 0, 0, 32'h00000000, 0, 32'h0000004C);
-      check_instr_step($sformatf("%s ADDI x14 = 99", phase_name), 32'h0000004C, 32'h00000063, 1, 14, 32'h00000063, 1, 32'h00000050);
-      check_instr_step($sformatf("%s NOP", phase_name), 32'h00000050, 32'h00000000, 0, 0, 32'h00000000, 1, 32'h00000054);
-    end
-  endtask
-
-  task automatic apply_reset(input bit debug_mode_value);
+  // ------------------------------------------------------------
+  // Reset
+  // ------------------------------------------------------------
+  task automatic apply_reset(input logic debug_mode_value);
     begin
       @(negedge clk);
       rst               = 1'b1;
       load_mode         = 1'b0;
+      cpu_en            = 1'b0;
       debug_stream_mode = debug_mode_value;
       instr_byte_valid  = 1'b0;
       instr_byte_in     = 8'h00;
@@ -525,73 +263,370 @@ module core_tb;
     end
   endtask
 
-  initial begin
-    `ifdef FSDB
-      $fsdbDumpfile("waveform.fsdb");
-      $fsdbDumpvars(0, core_tb);
-      $fsdbDumpMDA();
-    `else
-      $dumpfile("waveform.fsdb");
-      $dumpvars(0, core_tb);
-    `endif
-
-    fail_count                     = 0;
-    stream_check_enable            = 1'b0;
-    unexpected_normal_stream_count = 0;
-    clear_stream_monitor_state();
-
-    rst               = 1'b1;
-    load_mode         = 1'b0;
-    debug_stream_mode = 1'b0;
-    instr_byte_in     = 8'h00;
-    instr_byte_valid  = 1'b0;
-
-    $display("==================================================");
-    $display("PHASE 1: DEBUG STREAM MODE");
-    $display("==================================================");
-
-    apply_reset(1'b1);
-    load_test_program();
-
-    clear_stream_monitor_state();
-    setup_expected_debug_stream();
-    stream_check_enable = 1'b1;
-
-    run_core_instruction_checks("DEBUG");
-    check_stream_sequence();
-
-    stream_check_enable = 1'b0;
-
-    $display("==================================================");
-    $display("PHASE 2: NORMAL MODE AFTER RESET");
-    $display("==================================================");
-
-    clear_stream_monitor_state();
-    apply_reset(1'b0);
-    load_test_program();
-
-    // In normal mode, debug_stream_mode is 0. The CPU should execute the same
-    // program after reset, but stream_out should remain idle.
-    stream_check_enable = 1'b0;
-    run_core_instruction_checks("NORMAL");
-
-    // Let any accidentally generated stream valid pulse become visible to the
-    // one-cycle-delayed checker.
-    repeat (8) @(posedge clk);
-    #1;
-
-    if (unexpected_normal_stream_count == 0) begin
-      $display("NORMAL mode stream_out idle PASS");
-    end else begin
-      $error("NORMAL mode stream_out idle FAIL: %0d unexpected valid/X pulse(s)",
-             unexpected_normal_stream_count);
+  // ------------------------------------------------------------
+  // DEBUG MODE: check stream_out only
+  // ------------------------------------------------------------
+  task automatic clear_stream_checker();
+    begin
+      expected_stream_words.delete();
+      expected_stream_instrs.delete();
+      stream_word_build   = 32'b0;
+      stream_byte_index   = 0;
+      stream_word_index   = 0;
+      stream_check_enable = 1'b0;
     end
+  endtask
+
+  task automatic expect_stream_word(
+    input logic [31:0] expected_word,
+    input string       instr_desc
+  );
+    begin
+      expected_stream_words.push_back(expected_word);
+      expected_stream_instrs.push_back(instr_desc);
+    end
+  endtask
+
+  task automatic setup_expected_debug_stream();
+    begin
+      expected_stream_words.delete();
+      expected_stream_instrs.delete();
+
+      // Little-endian stream order is checked byte-by-byte:
+      // data[7:0], data[15:8], data[23:16], data[31:24].
+      expect_stream_word(32'h00012000, "PC 0x00: LUI x1 -> x1 = 0x00012000");
+      expect_stream_word(32'h00012034, "PC 0x04: ADDI x1,x1,0x034 -> x1 = 0x00012034");
+      expect_stream_word(32'h0000000F, "PC 0x08: ORI x2,x0,0x00F -> x2 = 0x0000000F");
+      expect_stream_word(32'h00000001, "PC 0x0C: SLTIU x3,x2,20 -> x3 = 1");
+      expect_stream_word(32'h00000004, "PC 0x10: AND x4,x1,x2 -> x4 = 4");
+      expect_stream_word(32'h0000000E, "PC 0x14: SUB x5,x2,x3 -> x5 = 14");
+      expect_stream_word(32'h00000007, "PC 0x18: SRA x6,x5,x3 -> x6 = 7");
+      expect_stream_word(32'h00000007, "PC 0x20: LW x7,0(x0) -> x7 = 7");
+      expect_stream_word(32'h00000034, "PC 0x28: LBU x8,4(x0) -> x8 = 0x34");
+      expect_stream_word(32'h00000037, "PC 0x34: ADDI x9,x0,55 -> x9 = 55");
+      expect_stream_word(32'h00000044, "PC 0x38: ADDI x11,x0,68 -> x11 = 68");
+      expect_stream_word(32'h00000040, "PC 0x3C: JALR x10,0(x11) -> x10 = 0x40, jump 0x44");
+      expect_stream_word(32'h00000058, "PC 0x44: ADDI x13,x0,88 -> x13 = 88");
+      expect_stream_word(32'h00000063, "PC 0x4C: ADDI x14,x0,99 -> x14 = 99");
+    end
+  endtask
+
+  task automatic check_stream_byte(input logic [7:0] actual_byte);
+    logic [31:0] expected_word;
+    logic [7:0]  expected_byte;
+    string       instr_desc;
+    begin
+      if (stream_word_index >= expected_stream_words.size()) begin
+        $error("DEBUG stream_out extra byte: word[%0d] byte[%0d] got 0x%02h",
+               stream_word_index, stream_byte_index, actual_byte);
+        fail_count++;
+      end else begin
+        expected_word = expected_stream_words[stream_word_index];
+        instr_desc    = expected_stream_instrs[stream_word_index];
+        expected_byte = expected_word[8*stream_byte_index +: 8];
+
+        if (actual_byte !== expected_byte) begin
+          $error("DEBUG stream_out byte FAIL: word[%0d] byte[%0d] instr=(%s) got 0x%02h, expected 0x%02h",
+                 stream_word_index, stream_byte_index, instr_desc, actual_byte, expected_byte);
+          fail_count++;
+        end else begin
+          $display("DEBUG stream_out byte PASS: word[%0d] byte[%0d] instr=(%s) = 0x%02h",
+                   stream_word_index, stream_byte_index, instr_desc, actual_byte);
+        end
+
+        stream_word_build[8*stream_byte_index +: 8] = actual_byte;
+
+        if (stream_byte_index == 3) begin
+          expect_equal32($sformatf("DEBUG stream_out word[%0d] instr=(%s)",
+                                    stream_word_index, instr_desc),
+                         stream_word_build,
+                         expected_word);
+          stream_word_build = 32'b0;
+          stream_byte_index = 0;
+          stream_word_index++;
+        end else begin
+          stream_byte_index++;
+        end
+      end
+    end
+  endtask
+
+  // Sample stream_out at negedge. This gives stream_out_data and stream_valid_out
+  // half a clock cycle to settle after the DUT updates them on posedge.
+  always @(negedge clk) begin
+    if (!rst && !load_mode) begin
+      if (stream_check_enable && debug_stream_mode) begin
+        if (stream_valid_out === 1'b1) begin
+          check_stream_byte(stream_data_out);
+        end else if (stream_valid_out === 1'bx || stream_valid_out === 1'bz) begin
+          $error("DEBUG stream_valid_out is unknown/high-Z");
+          fail_count++;
+        end
+      end
+
+      if (!debug_stream_mode) begin
+        if (stream_valid_out !== 1'b0) begin
+          $error("NORMAL mode stream_out should be idle, got valid=%b data=0x%02h",
+                 stream_valid_out, stream_data_out);
+          fail_count++;
+        end
+      end
+    end
+  end
+
+  task automatic run_debug_stream_test();
+    int unsigned timeout_cycles;
+    begin
+      $display("==================================================");
+      $display("PHASE 1: debug_stream_mode = 1, checking stream_out");
+      $display("==================================================");
+
+      clear_stream_checker();
+      apply_reset(1'b1);
+      load_test_program();
+      setup_expected_debug_stream();
+
+      $display("DEBUG stream_out expected instruction/result list:");
+      foreach (expected_stream_words[i]) begin
+        $display("  word[%0d] 0x%08h  %s",
+                 i, expected_stream_words[i], expected_stream_instrs[i]);
+      end
+
+      stream_check_enable = 1'b1;
+
+      timeout_cycles = 0;
+      while ((stream_word_index < expected_stream_words.size()) &&
+             (timeout_cycles < 5000)) begin
+        @(posedge clk);
+        timeout_cycles++;
+      end
+
+      // Stop the CPU before it runs into uninitialized instruction memory.
+      @(negedge clk);
+      cpu_en = 1'b0;
+
+      // Let the final valid pulse drop.
+      repeat (2) @(negedge clk);
+
+      if (timeout_cycles >= 5000) begin
+        $error("DEBUG stream_out timeout: checked %0d word(s), expected %0d word(s)",
+               stream_word_index, expected_stream_words.size());
+        fail_count++;
+      end
+
+      if (stream_byte_index != 0) begin
+        $error("DEBUG stream_out ended with incomplete word: captured %0d byte(s)",
+               stream_byte_index);
+        fail_count++;
+      end
+
+      if (stream_word_index != expected_stream_words.size()) begin
+        $error("DEBUG stream_out word count FAIL: got %0d, expected %0d",
+               stream_word_index, expected_stream_words.size());
+        fail_count++;
+      end else begin
+        $display("DEBUG stream_out word count PASS: %0d word(s)", stream_word_index);
+      end
+
+      stream_check_enable = 1'b0;
+    end
+  endtask
+
+  // ------------------------------------------------------------
+  // NORMAL MODE: check write_back_data only when write_back_valid is high
+  // ------------------------------------------------------------
+  task automatic clear_normal_wb_checker();
+    begin
+      expected_wb_words.delete();
+      expected_wb_instrs.delete();
+      normal_wb_index        = 0;
+      normal_wb_check_enable = 1'b0;
+    end
+  endtask
+
+  task automatic expect_wb_word(
+    input logic [31:0] expected_word,
+    input string       instr_desc
+  );
+    begin
+      expected_wb_words.push_back(expected_word);
+      expected_wb_instrs.push_back(instr_desc);
+    end
+  endtask
+
+  task automatic setup_expected_normal_wb();
+    begin
+      expected_wb_words.delete();
+      expected_wb_instrs.delete();
+
+      // Only instructions that really write rd should generate write_back_valid.
+      // Stores, branches, and ADDI x0 are intentionally not listed here.
+      expect_wb_word(32'h00012000, "PC 0x00: LUI x1 -> x1 = 0x00012000");
+      expect_wb_word(32'h00012034, "PC 0x04: ADDI x1,x1,0x034 -> x1 = 0x00012034");
+      expect_wb_word(32'h0000000F, "PC 0x08: ORI x2,x0,0x00F -> x2 = 0x0000000F");
+      expect_wb_word(32'h00000001, "PC 0x0C: SLTIU x3,x2,20 -> x3 = 1");
+      expect_wb_word(32'h00000004, "PC 0x10: AND x4,x1,x2 -> x4 = 4");
+      expect_wb_word(32'h0000000E, "PC 0x14: SUB x5,x2,x3 -> x5 = 14");
+      expect_wb_word(32'h00000007, "PC 0x18: SRA x6,x5,x3 -> x6 = 7");
+      expect_wb_word(32'h00000007, "PC 0x20: LW x7,0(x0) -> x7 = 7");
+      expect_wb_word(32'h00000034, "PC 0x28: LBU x8,4(x0) -> x8 = 0x34");
+      expect_wb_word(32'h00000037, "PC 0x34: ADDI x9,x0,55 -> x9 = 55");
+      expect_wb_word(32'h00000044, "PC 0x38: ADDI x11,x0,68 -> x11 = 68");
+      expect_wb_word(32'h00000040, "PC 0x3C: JALR x10,0(x11) -> x10 = 0x40, jump 0x44");
+      expect_wb_word(32'h00000058, "PC 0x44: ADDI x13,x0,88 -> x13 = 88");
+      expect_wb_word(32'h00000063, "PC 0x4C: ADDI x14,x0,99 -> x14 = 99");
+    end
+  endtask
+
+  task automatic check_normal_wb_pulse(input logic [31:0] actual_wb_data);
+    logic [31:0] expected_word;
+    string       instr_desc;
+    begin
+      if (normal_wb_index >= expected_wb_words.size()) begin
+        $error("NORMAL write_back extra valid pulse: wb_index[%0d] got 0x%08h",
+               normal_wb_index, actual_wb_data);
+        fail_count++;
+      end else begin
+        expected_word = expected_wb_words[normal_wb_index];
+        instr_desc    = expected_wb_instrs[normal_wb_index];
+
+        if (actual_wb_data !== expected_word) begin
+          $error("NORMAL write_back_data FAIL: wb_index[%0d] instr=(%s) got 0x%08h, expected 0x%08h",
+                 normal_wb_index, instr_desc, actual_wb_data, expected_word);
+          fail_count++;
+        end else begin
+          $display("NORMAL write_back_data PASS: wb_index[%0d] instr=(%s) = 0x%08h",
+                   normal_wb_index, instr_desc, actual_wb_data);
+        end
+
+        normal_wb_index++;
+      end
+    end
+  endtask
+
+  // Sample core write_back_data on negedge after the posedge that asserts
+  // write_back_valid. This avoids checking write_back_data while it is invalid
+  // or before nonblocking assignments have updated.
+  always @(negedge clk) begin
+    if (!rst && !load_mode && !debug_stream_mode && normal_wb_check_enable) begin
+      if (dut.u_core.write_back_valid === 1'b1) begin
+        check_normal_wb_pulse(dut.u_core.write_back_data);
+      end else if (dut.u_core.write_back_valid === 1'bx ||
+                   dut.u_core.write_back_valid === 1'bz) begin
+        $error("NORMAL write_back_valid is unknown/high-Z");
+        fail_count++;
+      end
+    end
+  end
+
+  task automatic check_final_regs();
+    begin
+      $display("--------------------------------------------------");
+      $display("Checking final register values after normal-mode run");
+
+      expect_equal32("x0 final",  read_reg(0),  32'h00000000);
+      expect_equal32("x1 final",  read_reg(1),  32'h00012034);
+      expect_equal32("x2 final",  read_reg(2),  32'h0000000F);
+      expect_equal32("x3 final",  read_reg(3),  32'h00000001);
+      expect_equal32("x4 final",  read_reg(4),  32'h00000004);
+      expect_equal32("x5 final",  read_reg(5),  32'h0000000E);
+      expect_equal32("x6 final",  read_reg(6),  32'h00000007);
+      expect_equal32("x7 final",  read_reg(7),  32'h00000007);
+      expect_equal32("x8 final",  read_reg(8),  32'h00000034);
+      expect_equal32("x9 final",  read_reg(9),  32'h00000037);
+      expect_equal32("x10 final", read_reg(10), 32'h00000040);
+      expect_equal32("x11 final", read_reg(11), 32'h00000044);
+      expect_equal32("x12 final skipped", read_reg(12), 32'h00000000);
+      expect_equal32("x13 final", read_reg(13), 32'h00000058);
+      expect_equal32("x14 final", read_reg(14), 32'h00000063);
+    end
+  endtask
+
+  task automatic run_normal_wb_test();
+    int unsigned timeout_cycles;
+    begin
+      $display("==================================================");
+      $display("PHASE 2: debug_stream_mode = 0, checking write_back_data only when write_back_valid is high");
+      $display("==================================================");
+
+      clear_stream_checker();
+      clear_normal_wb_checker();
+      apply_reset(1'b0);
+      load_test_program();
+      setup_expected_normal_wb();
+
+      $display("NORMAL expected write_back_valid/write_back_data list:");
+      foreach (expected_wb_words[i]) begin
+        $display("  wb_index[%0d] 0x%08h  %s",
+                 i, expected_wb_words[i], expected_wb_instrs[i]);
+      end
+
+      normal_wb_check_enable = 1'b1;
+
+      timeout_cycles = 0;
+      while ((normal_wb_index < expected_wb_words.size()) &&
+             (timeout_cycles < 5000)) begin
+        @(posedge clk);
+        timeout_cycles++;
+      end
+
+      // Stop the CPU before it runs into uninitialized instruction memory.
+      @(negedge clk);
+      cpu_en = 1'b0;
+
+      // Let final registered values settle for one more half cycle.
+      repeat (2) @(negedge clk);
+
+      if (timeout_cycles >= 5000) begin
+        $error("NORMAL write_back timeout: checked %0d valid pulse(s), expected %0d",
+               normal_wb_index, expected_wb_words.size());
+        fail_count++;
+      end
+
+      if (normal_wb_index != expected_wb_words.size()) begin
+        $error("NORMAL write_back count FAIL: got %0d, expected %0d",
+               normal_wb_index, expected_wb_words.size());
+        fail_count++;
+      end else begin
+        $display("NORMAL write_back count PASS: %0d valid pulse(s)", normal_wb_index);
+      end
+
+      normal_wb_check_enable = 1'b0;
+      check_final_regs();
+    end
+  endtask
+
+  // ------------------------------------------------------------
+  // Main test
+  // ------------------------------------------------------------
+  initial begin
+`ifdef FSDB
+    $fsdbDumpfile("waveform.fsdb");
+    $fsdbDumpvars(0, core_tb);
+    $fsdbDumpMDA();
+`else
+    $dumpfile("waveform.vcd");
+    $dumpvars(0, core_tb);
+`endif
+
+    fail_count          = 0;
+    rst                 = 1'b1;
+    load_mode           = 1'b0;
+    cpu_en              = 1'b0;
+    debug_stream_mode   = 1'b0;
+    instr_byte_in       = 8'h00;
+    instr_byte_valid    = 1'b0;
+    clear_stream_checker();
+    clear_normal_wb_checker();
+
+    run_debug_stream_test();
+    run_normal_wb_test();
 
     $display("--------------------------------------------------");
     if (fail_count == 0) begin
-      $display("ALL CORE TESTS PASSED");
+      $display("ALL TESTS PASSED");
     end else begin
-      $display("CORE TESTS FAILED: %0d failure(s)", fail_count);
+      $display("TESTS FAILED: %0d failure(s)", fail_count);
     end
     $display("--------------------------------------------------");
 

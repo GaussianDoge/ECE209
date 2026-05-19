@@ -289,8 +289,10 @@ module core #(
       .out (wb_data)
   );
 
+  always_ff @( posedge clk ) begin
+    write_back_data <= cpu_run_en ? wb_data : write_back_data;
+  end
 
-  assign write_back_data  = cpu_run_en ? wb_data : write_back_data;
   assign illegal_insn      = decode_illegal && cpu_run_en && is_init;
 
 endmodule

@@ -1,5 +1,5 @@
 module alu (
-    input  logic       en,
+    input  logic        en,
     input  logic [31:0] a,
     input  logic [31:0] b,
     input  logic [2:0]  alu_sel,
@@ -9,6 +9,8 @@ module alu (
   import sc_pkg::*;
 
   always_comb begin
+    y = 32'b0;
+
     if (en) begin
       unique case (alu_sel)
         ALU_ADD:  y = a + b;
