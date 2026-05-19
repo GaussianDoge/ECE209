@@ -14,17 +14,17 @@ module regfile (
   integer i;
 
   always_ff @(posedge clk or posedge rst) begin
-    write_back_valid <= 1'b0;
     if (rst) begin
       for (i = 0; i < 32; i = i + 1) begin
         regs[i] <= 32'b0;
       end
       write_back_valid <= 1'b0;
     end else begin
-        if (rd_write_enable) begin
-            regs[rd_addr] <= rd_wdata;
-            write_back_valid <= 1'b1;
-        end
+      write_back_valid <= 1'b0;
+      if (rd_write_enable) begin
+          regs[rd_addr] <= rd_wdata;
+          write_back_valid <= 1'b1;
+      end
     end
   end
 

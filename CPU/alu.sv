@@ -22,6 +22,8 @@ module alu (
         ALU_PASS: y = b;
         default:  y = 32'b0;
       endcase
+    end else begin
+      y = 32'b0;
     end
   end
 

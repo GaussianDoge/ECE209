@@ -1,5 +1,21 @@
 `timescale 1ns/1ps
 
+// Gate-safe notes:
+// - By default, this TB does NOT peek into the synthesized regfile array.
+// - The normal-mode write-back checker samples the shallow chip_top internal nets
+//   dut.write_back_valid / dut.write_back_data. These usually survive if chip_top
+//   hierarchy/nets are preserved. If your gate netlist renames/removes them,
+//   expose write_back_valid/write_back_data as chip_top output ports.
+// - Define RTL_REGFILE_CHECK only for RTL simulation if you want final x-register checks.
+
+`ifndef TB_WB_VALID_PATH
+  `define TB_WB_VALID_PATH dut.write_back_valid
+`endif
+
+`ifndef TB_WB_DATA_PATH
+  `define TB_WB_DATA_PATH dut.write_back_data
+`endif
+
 module core_tb;
 
   localparam int IMEM_WORDS     = 256;
@@ -165,15 +181,19 @@ module core_tb;
     end
   endtask
 
+`ifdef RTL_REGFILE_CHECK
   function automatic logic [31:0] read_reg(input int unsigned reg_index);
     begin
       if (reg_index == 0) begin
         read_reg = 32'b0;
       end else begin
+        // RTL-only hierarchical check. Do not enable RTL_REGFILE_CHECK in gate-level sim;
+        // synthesis can flatten/rename this array.
         read_reg = dut.u_core.u_regfile.regs[reg_index];
       end
     end
   endfunction
+`endif
 
   // ------------------------------------------------------------
   // Program loading
@@ -509,10 +529,10 @@ module core_tb;
   // or before nonblocking assignments have updated.
   always @(negedge clk) begin
     if (!rst && !load_mode && !debug_stream_mode && normal_wb_check_enable) begin
-      if (dut.u_core.write_back_valid === 1'b1) begin
-        check_normal_wb_pulse(dut.u_core.write_back_data);
-      end else if (dut.u_core.write_back_valid === 1'bx ||
-                   dut.u_core.write_back_valid === 1'bz) begin
+      if (`TB_WB_VALID_PATH === 1'b1) begin
+        check_normal_wb_pulse(`TB_WB_DATA_PATH);
+      end else if (`TB_WB_VALID_PATH === 1'bx ||
+                   `TB_WB_VALID_PATH === 1'bz) begin
         $error("NORMAL write_back_valid is unknown/high-Z");
         fail_count++;
       end
@@ -521,6 +541,7 @@ module core_tb;
 
   task automatic check_final_regs();
     begin
+`ifdef RTL_REGFILE_CHECK
       $display("--------------------------------------------------");
       $display("Checking final register values after normal-mode run");
 
@@ -539,6 +560,11 @@ module core_tb;
       expect_equal32("x12 final skipped", read_reg(12), 32'h00000000);
       expect_equal32("x13 final", read_reg(13), 32'h00000058);
       expect_equal32("x14 final", read_reg(14), 32'h00000063);
+`else
+      $display("--------------------------------------------------");
+      $display("Skipping final register-file checks: RTL_REGFILE_CHECK is not defined.");
+      $display("This is expected for gate-level simulation because synthesized reg arrays are renamed/flattened.");
+`endif
     end
   endtask
 
@@ -547,6 +573,7 @@ module core_tb;
     begin
       $display("==================================================");
       $display("PHASE 2: debug_stream_mode = 0, checking write_back_data only when write_back_valid is high");
+      $display("Normal WB check path: `TB_WB_VALID_PATH / `TB_WB_DATA_PATH");
       $display("==================================================");
 
       clear_stream_checker();
@@ -600,14 +627,9 @@ module core_tb;
   // Main test
   // ------------------------------------------------------------
   initial begin
-`ifdef FSDB
     $fsdbDumpfile("waveform.fsdb");
     $fsdbDumpvars(0, core_tb);
     $fsdbDumpMDA();
-`else
-    $dumpfile("waveform.vcd");
-    $dumpvars(0, core_tb);
-`endif
 
     fail_count          = 0;
     rst                 = 1'b1;
