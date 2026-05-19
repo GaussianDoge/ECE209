@@ -1,6 +1,6 @@
 module chip_top #(
-    parameter int IMEM_WORDS     = 256,
-    parameter int DATA_MEM_BYTES = 1024
+    parameter int IMEM_WORDS     = 64,
+    parameter int DATA_MEM_BYTES = 128
 ) (
     inout  wire         VDD,
     inout  wire         VSS,
