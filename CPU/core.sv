@@ -100,6 +100,7 @@ module core #(
       .IMEM_WORDS(IMEM_WORDS)
   ) u_instr_mem (
       .clk       (clk),
+      .rst       (rst),
       .wr_en     (imem_we & load_mode),
       .wr_addr   (imem_waddr),
       .wr_data   (imem_wdata),
