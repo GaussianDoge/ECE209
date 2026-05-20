@@ -18,6 +18,14 @@ module chip_top #(
     output logic [7:0]  stream_data_out,
     output logic        stream_valid_out
 );
+/*
+VLEN = 128
+SEW  = 32 only
+LMUL = 1 only
+v0-v3 only
+4-lane 32-bit SIMD ALU
+unmasked vector instructions only
+*/
 
   logic [31:0] write_back_data;
   logic        write_back_valid;
