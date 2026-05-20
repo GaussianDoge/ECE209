@@ -2,8 +2,8 @@
 
 module core_tb;
 
-  localparam int IMEM_WORDS     = 256;
-  localparam int DATA_MEM_BYTES = 1024;
+  localparam int IMEM_WORDS     = 32;
+  localparam int DATA_MEM_BYTES = 64;
 
   /*
   |     PC | Hex instruction | Assembly             | Expected behavior                            |

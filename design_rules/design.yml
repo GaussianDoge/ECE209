@@ -1,83 +1,72 @@
+
 synthesis.inputs.top_module: "chip_top"
 synthesis.inputs.input_files:
-  - ../ECE209/ALU.sv
-  - ../ECE209/SIMD_ALU_8bit_2way.sv
-  - ../ECE209/chip_top.sv
-
-# sim.inputs.top_module: "SIMD_ALU_tb"
-# sim.inputs.tb_name: "SIMD_ALU_tb"
-# sim.inputs.input_files:
-#   - ../ECE209/ALU.sv
-#   - ../ECE209/SIMD_ALU_8bit_2way.sv
-#   - ../ECE209/chip_top.sv
-#   - ../ECE209/SIMD_ALU_tb.sv
+  - ../ECE209/CPU/sc_pkg.sv
+  - ../ECE209/CPU/mux2.sv
+  - ../ECE209/CPU/mux3.sv
+  - ../ECE209/CPU/imm_gen.sv
+  - ../ECE209/CPU/control.sv
+  - ../ECE209/CPU/alu_control.sv
+  - ../ECE209/CPU/alu.sv
+  - ../ECE209/CPU/regfile.sv
+  - ../ECE209/CPU/instr_mem.sv
+  - ../ECE209/CPU/data_memory.sv
+  - ../ECE209/CPU/instr_loader.sv
+  - ../ECE209/CPU/core.sv
+  - ../ECE209/CPU/stream_out.sv
+  - ../ECE209/CPU/chip_top.sv
 
 vlsi.core:
-  # tsmc180 process
   technology: tsmc180
   node: 180
-  # SRAM generator
-  # Synthesis Tool
   synthesis_tool: "genus"
-  # Place-and-Route Tool
   par_tool: "innovus"
-  # Sim Tools
   sim_tool: "vcs"
-  # DRC and LVS tools (drivers automatically included)
   drc_tool: "calibre"
   lvs_tool: "calibre"
-  # Formal tool
   formal_tool: "conformal"
-  # Timing tool
   timing_tool: "tempus"
-# Misc tool settings
+
 sim.vcs.disable_fgp: true
 sim.vcs.disable_force_regs: true
 synthesis.genus.write_sdf_args: ["-nosplit_timing_check", "-timescale ns"]
 par.innovus.design_flow_effort: "extreme"
-# Simulation inputs
-# sim.inputs:
-#   top_module: "SIMD_ALU_tb"
-#   tb_name: "SIMD_ALU_tb"
-#   timescale: "1ns/1ps"
-#   timing_annotated: true
-#   input_files:
-#     - ../ECE209/ALU.sv
-#     - ../ECE209/SIMD_ALU_8bit_2way.sv
-#     - ../ECE209/chip_top.sv
-#     - ../ECE209/SIMD_ALU_tb.sv
 
 ##################################
-#               CLK              #
+# Clock
 ##################################
-# Default clock
-vlsi.inputs.clocks: [{name: "clk", period: "10ns"}]
+# Your current chip_top has one shared clk. Do not keep the old stream_clk.
+vlsi.inputs.clocks:
+  - {name: "clk", period: "10ns", path: "clk"}
+
 vlsi.inputs.power_spec_mode: "auto"
 vlsi.inputs.power_spec_type: "cpf"
 vlsi.inputs.default_output_load: 0.7
-vlsi.inputs.delays:
-  - {name: "a[0]",       clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "a[1]",       clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "a[2]",       clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "a[3]",       clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "b[0]",       clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "b[1]",       clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "b[2]",       clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "b[3]",       clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "alu_sel[0]", clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "alu_sel[1]", clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "rst",        clock: "clk", direction: "input",  delay: "1ns"}
-  - {name: "result[0]",  clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "result[1]",  clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "result[2]",  clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "result[3]",  clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "result[4]",  clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "result[5]",  clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "result[6]",  clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "result[7]",    clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "valid_first",  clock: "clk", direction: "output", delay: "1ns"}
-  - {name: "valid_second", clock: "clk", direction: "output", delay: "1ns"}
 
+# I/O timing constraints for actual chip_top ports.
+vlsi.inputs.delays:
+  - {name: "rst",                    clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "load_mode",              clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "cpu_en",                 clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "debug_stream_mode",      clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_valid",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_in[0]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_in[1]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_in[2]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_in[3]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_in[4]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_in[5]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_in[6]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "instr_byte_in[7]",       clock: "clk", direction: "input",  delay: "1ns"}
+  - {name: "stream_data_out[0]",     clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "stream_data_out[1]",     clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "stream_data_out[2]",     clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "stream_data_out[3]",     clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "stream_data_out[4]",     clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "stream_data_out[5]",     clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "stream_data_out[6]",     clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "stream_data_out[7]",     clock: "clk", direction: "output", delay: "1ns"}
+  - {name: "stream_valid_out",       clock: "clk", direction: "output", delay: "1ns"}
 
 vlsi.inputs.placement_constraints:
   - path: "chip_top"
@@ -104,7 +93,7 @@ vlsi.inputs.pin_mode: generated
 vlsi.inputs.pin.generate_mode: semi_auto
 
 vlsi.inputs.pin.assignments:
-  # Power pins, left-bottom side
+  # Power pins on left-bottom side.
   - pins: "VDD"
     side: left
     layers: ["METAL5"]
@@ -116,124 +105,137 @@ vlsi.inputs.pin.assignments:
     location: [10.0, 100.0]
 
   # Bottom side
-  - pins: "a[0]"
+  - pins: "instr_byte_in[0]"
     side: bottom
-    layers: ["METAL2"]
-    location: [80.0, 10.0]
+    layers: ["METAL5"]
+    location: [20.0, 10.0]
 
-  - pins: "a[1]"
+  - pins: "instr_byte_in[1]"
     side: bottom
-    layers: ["METAL2"]
-    location: [150.0, 10.0]
+    layers: ["METAL5"]
+    location: [100.0, 10.0]
 
-  - pins: "a[2]"
+  - pins: "instr_byte_in[2]"
     side: bottom
-    layers: ["METAL2"]
-    location: [220.0, 10.0]
+    layers: ["METAL5"]
+    location: [180.0, 10.0]
 
-  - pins: "a[3]"
+  - pins: "instr_byte_in[3]"
     side: bottom
-    layers: ["METAL2"]
-    location: [290.0, 10.0]
+    layers: ["METAL5"]
+    location: [260.0, 10.0]
 
-  - pins: "b[0]"
+  - pins: "instr_byte_in[4]"
     side: bottom
-    layers: ["METAL2"]
-    location: [360.0, 10.0]
+    layers: ["METAL5"]
+    location: [340.0, 10.0]
 
-  - pins: "b[1]"
+  - pins: "instr_byte_in[5]"
     side: bottom
-    layers: ["METAL2"]
-    location: [430.0, 10.0]
+    layers: ["METAL5"]
+    location: [420.0, 10.0]
 
-  - pins: "b[2]"
+  - pins: "instr_byte_in[6]"
     side: bottom
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [500.0, 10.0]
 
-  # Right side
-  - pins: "b[3]"
+  # right side
+  - pins: "instr_byte_in[7]"
     side: right
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [600.0, 80.0]
 
-  - pins: "result[0]"
+  - pins: "instr_byte_valid"
     side: right
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [600.0, 160.0]
 
-  - pins: "result[1]"
+  - pins: "stream_data_out[0]"
     side: right
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [600.0, 240.0]
 
-  - pins: "result[2]"
+  - pins: "stream_data_out[1]"
     side: right
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [600.0, 320.0]
 
-  - pins: "result[3]"
+  - pins: "stream_data_out[2]"
     side: right
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [600.0, 400.0]
 
-  - pins: "result[4]"
+  - pins: "stream_data_out[3]"
     side: right
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [600.0, 480.0]
 
-  # Top side
-  - pins: "result[5]"
+  # top side
+  - pins: "stream_data_out[4]"
     side: top
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [580.0, 710.0]
 
-  - pins: "result[6]"
+  - pins: "stream_data_out[5]"
     side: top
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [500.0, 710.0]
 
-  - pins: "result[7]"
+  - pins: "stream_data_out[6]"
     side: top
-    layers: ["METAL2"]
-    location: [420.0, 710.0]
+    layers: ["METAL5"]
+    location: [420.0, 500.0]
 
-  - pins: "alu_sel[0]"
+  - pins: "stream_data_out[7]"
     side: top
-    layers: ["METAL2"]
-    location: [340.0, 710.0]
+    layers: ["METAL5"]
+    location: [340.0, 570.0]
 
-  - pins: "alu_sel[1]"
+  - pins: "stream_valid_out"
     side: top
-    layers: ["METAL2"]
-    location: [260.0, 710.0]
+    layers: ["METAL5"]
+    location: [260.0, 640.0]
 
-  # Left side, top to bottom
+  # Left side: clock/reset/control pins.
   - pins: "rst"
     side: left
-    layers: ["METAL2"]
-    location: [10.0, 640.0]
+    layers: ["METAL5"]
+    location: [10.0, 480.0]
 
   - pins: "clk"
     side: left
-    layers: ["METAL2"]
-    location: [10.0, 560.0]
-
-  # Valid output pins grouped below control pins
-  - pins: "valid_first"
-    side: left
-    layers: ["METAL2"]
-    location: [10.0, 480.0]
-
-  - pins: "valid_second"
-    side: left
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [10.0, 400.0]
-    
-    
+
+  - pins: "load_mode"
+    side: left
+    layers: ["METAL5"]
+    location: [10.0, 320.0]
+
+  - pins: "cpu_en"
+    side: left
+    layers: ["METAL5"]
+    location: [10.0, 240.0]
+
+  - pins: "debug_stream_mode"
+    side: left
+    layers: ["METAL5"]
+    location: [10.0, 160.0]
+
 par.power_straps_mode: manual
 par.power_straps_script_contents: |
   set_db timing_enable_simultaneous_setup_hold_mode false
+
+  # Do not allow normal routing to use METAL6.
+  catch {setNanoRouteMode -routeBottomRoutingLayer METAL1}
+  catch {setNanoRouteMode -routeTopRoutingLayer METAL5}
+  catch {set_db route_design_bottom_routing_layer METAL1}
+  catch {set_db route_design_top_routing_layer METAL5}
+
+  # Hard block METAL6 over the whole core.
+  catch {createRouteBlk -name NO_M6_CORE -box {0 0 600 720} -layer {METAL6}}
+  catch {create_route_blockage -name NO_M6_CORE -rects {{0 0 600 720}} -layers {METAL6}}
 
   connect_global_net VDD -type pg_pin -pin_base_name VDD -inst_base_name * -verbose -override
   connect_global_net VSS -type pg_pin -pin_base_name VSS -inst_base_name * -verbose -override
@@ -243,7 +245,7 @@ par.power_straps_script_contents: |
     -type core_rings \
     -follow core \
     -layer {top METAL4 bottom METAL4 left METAL5 right METAL5} \
-    -width 2.0 \
+    -width 3.0 \
     -spacing 2.0 \
     -offset 2.0
 

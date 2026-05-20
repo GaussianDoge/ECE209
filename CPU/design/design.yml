@@ -96,131 +96,133 @@ vlsi.inputs.pin.assignments:
   # Power pins on left-bottom side.
   - pins: "VDD"
     side: left
-    layers: ["METAL5"]
+    layers: ["METAL4"]
     location: [10.0, 30.0]
 
   - pins: "VSS"
     side: left
-    layers: ["METAL5"]
+    layers: ["METAL4"]
     location: [10.0, 100.0]
 
-  # Bottom side: instruction-load byte bus + valid.
+  # Bottom side
   - pins: "instr_byte_in[0]"
     side: bottom
-    layers: ["METAL2"]
-    location: [80.0, 10.0]
+    layers: ["METAL5"]
+    location: [20.0, 10.0]
 
   - pins: "instr_byte_in[1]"
     side: bottom
-    layers: ["METAL2"]
-    location: [140.0, 10.0]
+    layers: ["METAL5"]
+    location: [100.0, 10.0]
 
   - pins: "instr_byte_in[2]"
     side: bottom
-    layers: ["METAL2"]
-    location: [200.0, 10.0]
+    layers: ["METAL5"]
+    location: [180.0, 10.0]
 
   - pins: "instr_byte_in[3]"
     side: bottom
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [260.0, 10.0]
 
   - pins: "instr_byte_in[4]"
     side: bottom
-    layers: ["METAL2"]
-    location: [320.0, 10.0]
+    layers: ["METAL5"]
+    location: [340.0, 10.0]
 
   - pins: "instr_byte_in[5]"
     side: bottom
-    layers: ["METAL2"]
-    location: [380.0, 10.0]
+    layers: ["METAL5"]
+    location: [420.0, 10.0]
 
   - pins: "instr_byte_in[6]"
     side: bottom
-    layers: ["METAL2"]
-    location: [440.0, 10.0]
-
-  - pins: "instr_byte_in[7]"
-    side: bottom
-    layers: ["METAL2"]
+    layers: ["METAL5"]
     location: [500.0, 10.0]
 
-  - pins: "instr_byte_valid"
-    side: bottom
-    layers: ["METAL2"]
-    location: [560.0, 10.0]
+ # right side
+  - pins: "instr_byte_in[7]"
+    side: right
+    layers: ["METAL4"]
+    location: [590.0, 80.0]
 
-  # Right side: stream-out byte bus + valid.
+  - pins: "instr_byte_valid"
+    side: right
+    layers: ["METAL4"]
+    location: [590.0, 160.0]
+
   - pins: "stream_data_out[0]"
     side: right
-    layers: ["METAL2"]
-    location: [600.0, 80.0]
+    layers: ["METAL4"]
+    location: [590.0, 240.0]
 
   - pins: "stream_data_out[1]"
     side: right
-    layers: ["METAL2"]
-    location: [600.0, 150.0]
+    layers: ["METAL4"]
+    location: [590.0, 320.0]
 
   - pins: "stream_data_out[2]"
     side: right
-    layers: ["METAL2"]
-    location: [600.0, 220.0]
+    layers: ["METAL4"]
+    location: [590.0, 400.0]
 
   - pins: "stream_data_out[3]"
     side: right
-    layers: ["METAL2"]
-    location: [600.0, 290.0]
+    layers: ["METAL4"]
+    location: [590.0, 480.0]
 
+  # top side
   - pins: "stream_data_out[4]"
-    side: right
-    layers: ["METAL2"]
-    location: [600.0, 360.0]
+    side: top
+    layers: ["METAL5"]
+    location: [580.0, 710.0]
 
   - pins: "stream_data_out[5]"
-    side: right
-    layers: ["METAL2"]
-    location: [600.0, 430.0]
+    side: top
+    layers: ["METAL5"]
+    location: [500.0, 710.0]
 
   - pins: "stream_data_out[6]"
-    side: right
-    layers: ["METAL2"]
-    location: [600.0, 500.0]
+    side: top
+    layers: ["METAL5"]
+    location: [420.0, 710.0]
 
   - pins: "stream_data_out[7]"
-    side: right
-    layers: ["METAL2"]
-    location: [600.0, 570.0]
+    side: top
+    layers: ["METAL5"]
+    location: [340.0, 710.0]
 
   - pins: "stream_valid_out"
-    side: right
-    layers: ["METAL2"]
-    location: [600.0, 640.0]
+    side: top
+    layers: ["METAL5"]
+    location: [260.0, 710.0]
+
 
   # Left side: clock/reset/control pins.
   - pins: "rst"
     side: left
-    layers: ["METAL2"]
-    location: [10.0, 640.0]
+    layers: ["METAL4"]
+    location: [10.0, 480.0]
 
   - pins: "clk"
     side: left
-    layers: ["METAL2"]
-    location: [10.0, 560.0]
+    layers: ["METAL4"]
+    location: [10.0, 400.0]
 
   - pins: "load_mode"
     side: left
-    layers: ["METAL2"]
-    location: [10.0, 480.0]
+    layers: ["METAL4"]
+    location: [10.0, 320.0]
 
   - pins: "cpu_en"
     side: left
-    layers: ["METAL2"]
-    location: [10.0, 400.0]
+    layers: ["METAL4"]
+    location: [10.0, 240.0]
 
   - pins: "debug_stream_mode"
     side: left
-    layers: ["METAL2"]
-    location: [10.0, 320.0]
+    layers: ["METAL4"]
+    location: [10.0, 160.0]
 
 par.power_straps_mode: manual
 par.power_straps_script_contents: |
@@ -244,8 +246,8 @@ par.power_straps_script_contents: |
     -type core_rings \
     -follow core \
     -layer {top METAL4 bottom METAL4 left METAL5 right METAL5} \
-    -width 4.0 \
-    -spacing 3.0 \
+    -width 2.0 \
+    -spacing 2.0 \
     -offset 4.0
 
   route_special \
