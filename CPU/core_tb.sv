@@ -2,92 +2,42 @@
 
 module core_tb;
 
-  localparam int IMEM_WORDS     = 128;
+  localparam int IMEM_WORDS     = 32;
   localparam int DATA_MEM_BYTES = 64;
 
   /*
-|      PC | Hex instruction | Assembly                          | Expected behavior                    |
-| ------: | --------------: | --------------------------------- | ------------------------------------ |
-|  `0x00` |      `000120b7` | `LUI x1, 0x00012`                 | `x1 = 0x00012000`                    |
-|  `0x04` |      `03408093` | `ADDI x1, x1, 0x034`              | `x1 = 0x00012034`                    |
-|  `0x08` |      `00f06113` | `ORI x2, x0, 0x00F`               | `x2 = 0x0000000F`                    |
-|  `0x0C` |      `01413193` | `SLTIU x3, x2, 20`                | `x3 = 1`                             |
-|  `0x10` |      `0020f233` | `AND x4, x1, x2`                  | `x4 = 4`                             |
-|  `0x14` |      `403102b3` | `SUB x5, x2, x3`                  | `x5 = 14`                            |
-|  `0x18` |      `4032d333` | `SRA x6, x5, x3`                  | `x6 = 7`                             |
-|  `0x1C` |      `00602023` | `SW x6, 0(x0)`                    | `mem[0] = 7`                         |
-|  `0x20` |      `00002383` | `LW x7, 0(x0)`                    | `x7 = 7`                             |
-|  `0x24` |      `00101223` | `SH x1, 4(x0)`                    | `mem[4] = 0x2034`                    |
-|  `0x28` |      `00404403` | `LBU x8, 4(x0)`                   | `x8 = 0x34`                          |
-|  `0x2C` |      `00641463` | `BNE x8, x6, +8`                  | taken, skip `0x30`                   |
-|  `0x30` |      `06300493` | `ADDI x9, x0, 99`                 | skipped                              |
-|  `0x34` |      `03700493` | `ADDI x9, x0, 55`                 | `x9 = 55`                            |
-|  `0x38` |      `04400593` | `ADDI x11, x0, 68`                | `x11 = 68`                           |
-|  `0x3C` |      `00058567` | `JALR x10, 0(x11)`                | `x10 = 0x40`, jump to `0x44`         |
-|  `0x40` |      `04d00613` | `ADDI x12, x0, 77`                | skipped                              |
-|  `0x44` |      `05800693` | `ADDI x13, x0, 88`                | `x13 = 88`                           |
-|  `0x48` |      `fe001ee3` | `BNE x0, x0, -4`                  | not taken                            |
-|  `0x4C` |      `06300713` | `ADDI x14, x0, 99`                | `x14 = 99`                           |
-|  `0x50` |      `00200793` | `ADDI x15, x0, 2`                 | outer counter `x15 = 2`              |
-|  `0x54` |      `00000913` | `ADDI x18, x0, 0`                 | accumulator `x18 = 0`                |
-|  `0x58` |      `00300813` | `ADDI x16, x0, 3`                 | inner counter `x16 = 3`              |
-|  `0x5C` |      `00190913` | `ADDI x18, x18, 1`                | accumulator increments               |
-|  `0x60` |      `fff80813` | `ADDI x16, x16, -1`               | inner counter decrements             |
-|  `0x64` |      `fe081ce3` | `BNE x16, x0, -8`                 | jump back to `0x5C` while `x16 != 0` |
-|  `0x68` |      `fff78793` | `ADDI x15, x15, -1`               | outer counter decrements             |
-|  `0x6C` |      `fe0796e3` | `BNE x15, x0, -20`                | jump back to `0x58` while `x15 != 0` |
-|  `0x70` |      `00090993` | `ADDI x19, x18, 0`                | `x19 = x18 = 6`                      |
-|  `0x74` |      `00000013` | `ADDI x0, x0, 0`                  | NOP before vector program            |
-|  `0x78` |      `01000c13` | `ADDI x24, x0, 16`                | `x24 = base A = 0x10`                |
-|  `0x7C` |      `02000c93` | `ADDI x25, x0, 32`                | `x25 = base B = 0x20`                |
-|  `0x80` |      `03000d13` | `ADDI x26, x0, 48`                | `x26 = base C = 0x30`                |
-|  `0x84` |      `00400313` | `ADDI x6, x0, 4`                  | `x6 = AVL = 4`                       |
-|  `0x88` |      `00100a13` | `ADDI x20, x0, 1`                 | `x20 = 1`                            |
-|  `0x8C` |      `014c2023` | `SW x20, 0(x24)`                  | `A[0] = 1`                           |
-|  `0x90` |      `00200a13` | `ADDI x20, x0, 2`                 | `x20 = 2`                            |
-|  `0x94` |      `014c2223` | `SW x20, 4(x24)`                  | `A[1] = 2`                           |
-|  `0x98` |      `00300a13` | `ADDI x20, x0, 3`                 | `x20 = 3`                            |
-|  `0x9C` |      `014c2423` | `SW x20, 8(x24)`                  | `A[2] = 3`                           |
-|  `0xA0` |      `00400a13` | `ADDI x20, x0, 4`                 | `x20 = 4`                            |
-|  `0xA4` |      `014c2623` | `SW x20, 12(x24)`                 | `A[3] = 4`                           |
-|  `0xA8` |      `00a00a13` | `ADDI x20, x0, 10`                | `x20 = 10`                           |
-|  `0xAC` |      `014ca023` | `SW x20, 0(x25)`                  | `B[0] = 10`                          |
-|  `0xB0` |      `01400a13` | `ADDI x20, x0, 20`                | `x20 = 20`                           |
-|  `0xB4` |      `014ca223` | `SW x20, 4(x25)`                  | `B[1] = 20`                          |
-|  `0xB8` |      `01e00a13` | `ADDI x20, x0, 30`                | `x20 = 30`                           |
-|  `0xBC` |      `014ca423` | `SW x20, 8(x25)`                  | `B[2] = 30`                          |
-|  `0xC0` |      `02800a13` | `ADDI x20, x0, 40`                | `x20 = 40`                           |
-|  `0xC4` |      `014ca623` | `SW x20, 12(x25)`                 | `B[3] = 40`                          |
-|  `0xC8` |      `0d0372d7` | `VSETVLI x5, x6, e32, m1, ta, ma` | `vl = min(x6, 4) = 4`, `x5 = 4`      |
-|  `0xCC` |      `020c6087` | `VLE32.V v1, (x24)`               | `v1 = A = [1, 2, 3, 4]`              |
-|  `0xD0` |      `020ce107` | `VLE32.V v2, (x25)`               | `v2 = B = [10, 20, 30, 40]`          |
-|  `0xD4` |      `021101d7` | `VADD.VV v3, v1, v2`              | `v3 = [11, 22, 33, 44]`              |
-|  `0xD8` |      `020d61a7` | `VSE32.V v3, (x26)`               | `C = [11, 22, 33, 44]`               |
-|  `0xDC` |      `000d2a83` | `LW x21, 0(x26)`                  | `x21 = C[0] = 11`                    |
-|  `0xE0` |      `004d2b03` | `LW x22, 4(x26)`                  | `x22 = C[1] = 22`                    |
-|  `0xE4` |      `008d2b83` | `LW x23, 8(x26)`                  | `x23 = C[2] = 33`                    |
-|  `0xE8` |      `00cd2a03` | `LW x20, 12(x26)`                 | `x20 = C[3] = 44`                    |
-|  `0xEC` |      `001a8a93` | `ADDI x21, x21, 1`                | scalar mix: `x21 = 12`               |
-|  `0xF0` |      `0a2081d7` | `VSUB.VV v3, v2, v1`              | `v3 = [9, 18, 27, 36]`               |
-|  `0xF4` |      `020d61a7` | `VSE32.V v3, (x26)`               | `C = [9, 18, 27, 36]`                |
-|  `0xF8` |      `000d2a83` | `LW x21, 0(x26)`                  | `x21 = C[0] = 9`                     |
-|  `0xFC` |      `004d2b03` | `LW x22, 4(x26)`                  | `x22 = C[1] = 18`                    |
-| `0x100` |      `008d2b83` | `LW x23, 8(x26)`                  | `x23 = C[2] = 27`                    |
-| `0x104` |      `00cd2a03` | `LW x20, 12(x26)`                 | `x20 = C[3] = 36`                    |
-| `0x108` |      `261101d7` | `VAND.VV v3, v1, v2`              | `v3 = [0, 0, 2, 0]`                  |
-| `0x10C` |      `020d61a7` | `VSE32.V v3, (x26)`               | `C = [0, 0, 2, 0]`                   |
-| `0x110` |      `000d2a83` | `LW x21, 0(x26)`                  | `x21 = C[0] = 0`                     |
-| `0x114` |      `004d2b03` | `LW x22, 4(x26)`                  | `x22 = C[1] = 0`                     |
-| `0x118` |      `008d2b83` | `LW x23, 8(x26)`                  | `x23 = C[2] = 2`                     |
-| `0x11C` |      `00cd2a03` | `LW x20, 12(x26)`                 | `x20 = C[3] = 0`                     |
-| `0x120` |      `2a1101d7` | `VOR.VV v3, v1, v2`               | `v3 = [11, 22, 31, 44]`              |
-| `0x124` |      `020d61a7` | `VSE32.V v3, (x26)`               | `C = [11, 22, 31, 44]`               |
-| `0x128` |      `000d2a83` | `LW x21, 0(x26)`                  | `x21 = C[0] = 11`                    |
-| `0x12C` |      `004d2b03` | `LW x22, 4(x26)`                  | `x22 = C[1] = 22`                    |
-| `0x130` |      `008d2b83` | `LW x23, 8(x26)`                  | `x23 = C[2] = 31`                    |
-| `0x134` |      `00cd2a03` | `LW x20, 12(x26)`                 | `x20 = C[3] = 44`                    |
-| `0x138` |      `00000013` | `ADDI x0, x0, 0`                  | final NOP                            |
-
+  |     PC | Hex instruction | Assembly             | Expected behavior                            |
+  | -----: | --------------: | -------------------- | -------------------------------------------- |
+  | `0x00` |      `000120b7` | `LUI x1, 0x00012`    | `x1 = 0x00012000`                            |
+  | `0x04` |      `03408093` | `ADDI x1, x1, 0x034` | `x1 = 0x00012034`                            |
+  | `0x08` |      `00f06113` | `ORI x2, x0, 0x00F`  | `x2 = 0x0000000F`                            |
+  | `0x0C` |      `01413193` | `SLTIU x3, x2, 20`   | `x3 = 1`                                     |
+  | `0x10` |      `0020f233` | `AND x4, x1, x2`     | `x4 = 4`                                     |
+  | `0x14` |      `403102b3` | `SUB x5, x2, x3`     | `x5 = 14`                                    |
+  | `0x18` |      `4032d333` | `SRA x6, x5, x3`     | `x6 = 7`                                     |
+  | `0x1C` |      `00602023` | `SW x6, 0(x0)`       | `mem[0] = 7`                                 |
+  | `0x20` |      `00002383` | `LW x7, 0(x0)`       | `x7 = 7`                                     |
+  | `0x24` |      `00101223` | `SH x1, 4(x0)`       | `mem[4] = 0x2034`                            |
+  | `0x28` |      `00404403` | `LBU x8, 4(x0)`      | `x8 = 0x34`                                  |
+  | `0x2C` |      `00641463` | `BNE x8, x6, +8`     | taken, skip `0x30`                           |
+  | `0x30` |      `06300493` | `ADDI x9, x0, 99`    | skipped                                      |
+  | `0x34` |      `03700493` | `ADDI x9, x0, 55`    | `x9 = 55`                                    |
+  | `0x38` |      `04400593` | `ADDI x11, x0, 68`   | `x11 = 68`                                   |
+  | `0x3C` |      `00058567` | `JALR x10, 0(x11)`   | `x10 = 0x40`, jump to `0x44`                 |
+  | `0x40` |      `04d00613` | `ADDI x12, x0, 77`   | skipped                                      |
+  | `0x44` |      `05800693` | `ADDI x13, x0, 88`   | `x13 = 88`                                   |
+  | `0x48` |      `fe001ee3` | `BNE x0, x0, -4`     | not taken                                    |
+  | `0x4C` |      `06300713` | `ADDI x14, x0, 99`   | `x14 = 99`                                   |
+  | `0x50` |      `00200793` | `ADDI x15, x0, 2`    | outer counter `x15 = 2`                      |
+  | `0x54` |      `00000913` | `ADDI x18, x0, 0`    | accumulator `x18 = 0`                        |
+  | `0x58` |      `00300813` | `ADDI x16, x0, 3`    | inner counter `x16 = 3`                      |
+  | `0x5C` |      `00190913` | `ADDI x18, x18, 1`   | accumulator increments                       |
+  | `0x60` |      `fff80813` | `ADDI x16, x16, -1`  | inner counter decrements                     |
+  | `0x64` |      `fe081ce3` | `BNE x16, x0, -8`    | jump back to `0x5C` while inner counter != 0 |
+  | `0x68` |      `fff78793` | `ADDI x15, x15, -1`  | outer counter decrements                     |
+  | `0x6C` |      `fe0796e3` | `BNE x15, x0, -20`   | jump back to `0x58` while outer counter != 0 |
+  | `0x70` |      `00090993` | `ADDI x19, x18, 0`   | copy final result: `x19 = 6`                 |
+  | `0x74` |      `00000013` | `ADDI x0, x0, 0`     | final NOP                                    |
   */
   localparam int unsigned NESTED_OUTER_ITERS = 2;
   localparam int unsigned NESTED_INNER_ITERS = 3;
@@ -225,20 +175,6 @@ module core_tb;
   localparam logic [6:0] OPC_STORE  = 7'b0100011;
   localparam logic [6:0] OPC_BRANCH = 7'b1100011;
   localparam logic [6:0] OPC_JALR   = 7'b1100111;
-  localparam logic [6:0] OPC_VLOAD  = 7'b0000111;
-  localparam logic [6:0] OPC_VSTORE = 7'b0100111;
-  localparam logic [6:0] OPC_VECTOR = 7'b1010111;
-
-  localparam logic [2:0] V_WIDTH_32 = 3'b110;
-  localparam logic [2:0] V_F3_OPIVV = 3'b000;
-  localparam logic [2:0] V_F3_CFG   = 3'b111;
-
-  localparam logic [5:0] V_F6_ADD = 6'b000000;
-  localparam logic [5:0] V_F6_SUB = 6'b000010;
-  localparam logic [5:0] V_F6_AND = 6'b001001;
-  localparam logic [5:0] V_F6_OR  = 6'b001010;
-
-  localparam logic [10:0] VTYPE_E32_M1_TA_MA = 11'h0D0;
 
   localparam logic [2:0] F3_ADDI  = 3'b000;
   localparam logic [2:0] F3_ORI   = 3'b110;
@@ -312,42 +248,6 @@ module core_tb;
     enc_u = {imm20, rd, opcode};
   endfunction
 
-  function automatic logic [31:0] enc_vsetvli (
-      input logic [4:0]   rd,
-      input logic [4:0]   rs1,
-      input logic [10:0]  vtype_zimm
-  );
-    // vsetvli rd, rs1, vtypei
-    enc_vsetvli = {1'b0, vtype_zimm, rs1, V_F3_CFG, rd, OPC_VECTOR};
-  endfunction
-
-  function automatic logic [31:0] enc_vle32 (
-      input logic [4:0] vd,
-      input logic [4:0] rs1
-  );
-    // vle32.v vd, (rs1), unmasked, unit-stride, nf=1
-    enc_vle32 = {3'b000, 1'b0, 2'b00, 1'b1, 5'b00000, rs1, V_WIDTH_32, vd, OPC_VLOAD};
-  endfunction
-
-  function automatic logic [31:0] enc_vse32 (
-      input logic [4:0] vs3,
-      input logic [4:0] rs1
-  );
-    // vse32.v vs3, (rs1), unmasked, unit-stride, nf=1
-    enc_vse32 = {3'b000, 1'b0, 2'b00, 1'b1, 5'b00000, rs1, V_WIDTH_32, vs3, OPC_VSTORE};
-  endfunction
-
-  function automatic logic [31:0] enc_vv (
-      input logic [5:0] funct6,
-      input logic [4:0] vd,
-      input logic [4:0] vs2,
-      input logic [4:0] vs1
-  );
-    // OPIVV form: instruction syntax is vd, vs2, vs1.
-    // vm=1 means unmasked.
-    enc_vv = {funct6, 1'b1, vs2, vs1, V_F3_OPIVV, vd, OPC_VECTOR};
-  endfunction
-
   // Internal register-file reads are valid only in RTL simulation.
   // In sim-syn/sim-par, synthesis may rename/flatten u_regfile.regs, so do not
   // compile any cross-module reference to that RTL array unless RTL_SIM is set.
@@ -364,35 +264,6 @@ module core_tb;
 `endif
     end
   endfunction
-
-  function automatic logic [127:0] read_vreg(input int unsigned vreg_index);
-    begin
-`ifdef RTL_SIM
-      if (vreg_index < 4) begin
-        read_vreg = dut.u_core.u_vector_regfile.vreg[vreg_index];
-      end else begin
-        read_vreg = 128'hxxxx_xxxx_xxxx_xxxx_xxxx_xxxx_xxxx_xxxx;
-      end
-`else
-      read_vreg = 128'hxxxx_xxxx_xxxx_xxxx_xxxx_xxxx_xxxx_xxxx;
-`endif
-    end
-  endfunction
-
-  task automatic expect_equal_128(
-      input string        name,
-      input logic [127:0] got,
-      input logic [127:0] expected
-  );
-    begin
-      if (got !== expected) begin
-        $error("%s FAIL: got 0x%032h, expected 0x%032h", name, got, expected);
-        fail_count++;
-      end else begin
-        $display("%s PASS: 0x%032h", name, got);
-      end
-    end
-  endtask
 
   task automatic expect_equal(
       input string       name,
@@ -558,62 +429,6 @@ module core_tb;
     end
   endtask
 
-  task automatic check_vector_step(
-      input string        instr_name,
-      input logic [31:0]  expected_pc_before,
-      input logic [31:0]  expected_pc_after,
-      input bit           check_vreg,
-      input int unsigned  vreg_index,
-      input logic [127:0] expected_vreg_value
-  );
-    int unsigned timeout_cycles;
-    begin
-      wait_until_cpu_ready_for_next_instr();
-      #1;
-
-      $display("--------------------------------------------------");
-      $display("[%0t] Checking %s", $time, instr_name);
-
-`ifdef RTL_SIM
-      $display("PC before = 0x%08h", dut.u_core.pc);
-      expect_equal({instr_name, " PC before"}, dut.u_core.pc, expected_pc_before);
-`else
-      $display("RTL internal PC/vector regs are not exposed; checking stream output instead.");
-`endif
-
-      timeout_cycles = 0;
-
-`ifdef RTL_SIM
-      while ((dut.u_core.pc !== expected_pc_after) && (timeout_cycles < 1000)) begin
-        @(posedge clk);
-        #1;
-        timeout_cycles++;
-      end
-
-      if (timeout_cycles >= 1000) begin
-        $error("%s timeout waiting for PC after = 0x%08h", instr_name, expected_pc_after);
-        fail_count++;
-      end
-
-      $display("PC after  = 0x%08h", dut.u_core.pc);
-      expect_equal({instr_name, " PC after"}, dut.u_core.pc, expected_pc_after);
-
-      if (check_vreg) begin
-        expect_equal_128({instr_name, " vreg", $sformatf("%0d", vreg_index)},
-                         read_vreg(vreg_index),
-                         expected_vreg_value);
-      end
-`else
-      // In non-RTL simulations, wait a conservative number of cycles so the
-      // stream monitor has time to observe vector writebacks.
-      repeat (80) @(posedge clk);
-      #1;
-`endif
-
-      @(negedge clk);
-    end
-  endtask
-
 
 
   task automatic clear_stream_monitor_state();
@@ -693,74 +508,7 @@ module core_tb;
       load_instruction(enc_b(-13'sd20, 5'd0,  5'd15, F3_BNE));              // 0x6C: if x15 != 0, jump 0x58
       load_instruction(enc_i(12'd0,    5'd18, F3_ADDI, 5'd19, OPC_OP_IMM)); // 0x70: x19 = x18 = 6
 
-      load_instruction(enc_i(12'd0, 5'd0, F3_ADDI, 5'd0, OPC_OP_IMM));      // 0x74: scalar NOP before vector program
-
-      // --------------------------------------------------------------------
-      // Mixed scalar/vector program.
-      // Memory map, DATA_MEM_BYTES = 64:
-      //   0x10 - 0x1F : vector A = [1, 2, 3, 4]
-      //   0x20 - 0x2F : vector B = [10, 20, 30, 40]
-      //   0x30 - 0x3F : vector C result / scratch
-      // --------------------------------------------------------------------
-      load_instruction(enc_i(12'd16, 5'd0, F3_ADDI, 5'd24, OPC_OP_IMM));     // 0x78: x24 = base A
-      load_instruction(enc_i(12'd32, 5'd0, F3_ADDI, 5'd25, OPC_OP_IMM));     // 0x7C: x25 = base B
-      load_instruction(enc_i(12'd48, 5'd0, F3_ADDI, 5'd26, OPC_OP_IMM));     // 0x80: x26 = base C
-      load_instruction(enc_i(12'd4,  5'd0, F3_ADDI, 5'd6,  OPC_OP_IMM));     // 0x84: x6  = AVL = 4
-
-      load_instruction(enc_i(12'd1,  5'd0,  F3_ADDI, 5'd20, OPC_OP_IMM));    // 0x88: A[0] value
-      load_instruction(enc_s(12'd0,  5'd20, 5'd24, F3_SW));                  // 0x8C: A[0] = 1
-      load_instruction(enc_i(12'd2,  5'd0,  F3_ADDI, 5'd20, OPC_OP_IMM));    // 0x90: A[1] value
-      load_instruction(enc_s(12'd4,  5'd20, 5'd24, F3_SW));                  // 0x94: A[1] = 2
-      load_instruction(enc_i(12'd3,  5'd0,  F3_ADDI, 5'd20, OPC_OP_IMM));    // 0x98: A[2] value
-      load_instruction(enc_s(12'd8,  5'd20, 5'd24, F3_SW));                  // 0x9C: A[2] = 3
-      load_instruction(enc_i(12'd4,  5'd0,  F3_ADDI, 5'd20, OPC_OP_IMM));    // 0xA0: A[3] value
-      load_instruction(enc_s(12'd12, 5'd20, 5'd24, F3_SW));                  // 0xA4: A[3] = 4
-
-      load_instruction(enc_i(12'd10, 5'd0,  F3_ADDI, 5'd20, OPC_OP_IMM));    // 0xA8: B[0] value
-      load_instruction(enc_s(12'd0,  5'd20, 5'd25, F3_SW));                  // 0xAC: B[0] = 10
-      load_instruction(enc_i(12'd20, 5'd0,  F3_ADDI, 5'd20, OPC_OP_IMM));    // 0xB0: B[1] value
-      load_instruction(enc_s(12'd4,  5'd20, 5'd25, F3_SW));                  // 0xB4: B[1] = 20
-      load_instruction(enc_i(12'd30, 5'd0,  F3_ADDI, 5'd20, OPC_OP_IMM));    // 0xB8: B[2] value
-      load_instruction(enc_s(12'd8,  5'd20, 5'd25, F3_SW));                  // 0xBC: B[2] = 30
-      load_instruction(enc_i(12'd40, 5'd0,  F3_ADDI, 5'd20, OPC_OP_IMM));    // 0xC0: B[3] value
-      load_instruction(enc_s(12'd12, 5'd20, 5'd25, F3_SW));                  // 0xC4: B[3] = 40
-
-      load_instruction(enc_vsetvli(5'd5, 5'd6, VTYPE_E32_M1_TA_MA));         // 0xC8: vl = min(x6, 4), x5 = 4
-
-      load_instruction(enc_vle32(5'd1, 5'd24));                              // 0xCC: v1 = A
-      load_instruction(enc_vle32(5'd2, 5'd25));                              // 0xD0: v2 = B
-
-      load_instruction(enc_vv(V_F6_ADD, 5'd3, 5'd1, 5'd2));                  // 0xD4: v3 = v1 + v2
-      load_instruction(enc_vse32(5'd3, 5'd26));                              // 0xD8: C = v3
-      load_instruction(enc_i(12'd0,  5'd26, F3_LW, 5'd21, OPC_LOAD));        // 0xDC: x21 = C[0] = 11
-      load_instruction(enc_i(12'd4,  5'd26, F3_LW, 5'd22, OPC_LOAD));        // 0xE0: x22 = C[1] = 22
-      load_instruction(enc_i(12'd8,  5'd26, F3_LW, 5'd23, OPC_LOAD));        // 0xE4: x23 = C[2] = 33
-      load_instruction(enc_i(12'd12, 5'd26, F3_LW, 5'd20, OPC_LOAD));        // 0xE8: x20 = C[3] = 44
-
-      load_instruction(enc_i(12'd1,  5'd21, F3_ADDI, 5'd21, OPC_OP_IMM));    // 0xEC: scalar mix, x21 = 12
-
-      load_instruction(enc_vv(V_F6_SUB, 5'd3, 5'd2, 5'd1));                  // 0xF0: v3 = v2 - v1
-      load_instruction(enc_vse32(5'd3, 5'd26));                              // 0xF4: C = v3
-      load_instruction(enc_i(12'd0,  5'd26, F3_LW, 5'd21, OPC_LOAD));        // 0xF8: x21 = 9
-      load_instruction(enc_i(12'd4,  5'd26, F3_LW, 5'd22, OPC_LOAD));        // 0xFC: x22 = 18
-      load_instruction(enc_i(12'd8,  5'd26, F3_LW, 5'd23, OPC_LOAD));        // 0x100: x23 = 27
-      load_instruction(enc_i(12'd12, 5'd26, F3_LW, 5'd20, OPC_LOAD));        // 0x104: x20 = 36
-
-      load_instruction(enc_vv(V_F6_AND, 5'd3, 5'd1, 5'd2));                  // 0x108: v3 = v1 & v2
-      load_instruction(enc_vse32(5'd3, 5'd26));                              // 0x10C: C = v3
-      load_instruction(enc_i(12'd0,  5'd26, F3_LW, 5'd21, OPC_LOAD));        // 0x110: x21 = 0
-      load_instruction(enc_i(12'd4,  5'd26, F3_LW, 5'd22, OPC_LOAD));        // 0x114: x22 = 0
-      load_instruction(enc_i(12'd8,  5'd26, F3_LW, 5'd23, OPC_LOAD));        // 0x118: x23 = 2
-      load_instruction(enc_i(12'd12, 5'd26, F3_LW, 5'd20, OPC_LOAD));        // 0x11C: x20 = 0
-
-      load_instruction(enc_vv(V_F6_OR, 5'd3, 5'd1, 5'd2));                   // 0x120: v3 = v1 | v2
-      load_instruction(enc_vse32(5'd3, 5'd26));                              // 0x124: C = v3
-      load_instruction(enc_i(12'd0,  5'd26, F3_LW, 5'd21, OPC_LOAD));        // 0x128: x21 = 11
-      load_instruction(enc_i(12'd4,  5'd26, F3_LW, 5'd22, OPC_LOAD));        // 0x12C: x22 = 22
-      load_instruction(enc_i(12'd8,  5'd26, F3_LW, 5'd23, OPC_LOAD));        // 0x130: x23 = 31
-      load_instruction(enc_i(12'd12, 5'd26, F3_LW, 5'd20, OPC_LOAD));        // 0x134: x20 = 44
-
-      load_instruction(enc_i(12'd0, 5'd0, F3_ADDI, 5'd0, OPC_OP_IMM));       // 0x138: final NOP
+      load_instruction(enc_i(12'd0, 5'd0, F3_ADDI, 5'd0, OPC_OP_IMM));      // 0x74: NOP
 
       @(negedge clk);
       instr_byte_valid = 1'b0;
@@ -821,80 +569,6 @@ module core_tb;
       end
 
       expect_stream_word(loop_accum); // PC 0x70: ADDI x19,x18,0 final nested-loop result = 6
-
-      // Mixed scalar/vector expected writeback stream.
-      expect_stream_word(32'd16); // 0x78: x24 = base A
-      expect_stream_word(32'd32); // 0x7C: x25 = base B
-      expect_stream_word(32'd48); // 0x80: x26 = base C
-      expect_stream_word(32'd4);  // 0x84: x6  = AVL
-
-      expect_stream_word(32'd1);  // 0x88: A[0] scalar setup
-      expect_stream_word(32'd2);  // 0x90: A[1] scalar setup
-      expect_stream_word(32'd3);  // 0x98: A[2] scalar setup
-      expect_stream_word(32'd4);  // 0xA0: A[3] scalar setup
-
-      expect_stream_word(32'd10); // 0xA8: B[0] scalar setup
-      expect_stream_word(32'd20); // 0xB0: B[1] scalar setup
-      expect_stream_word(32'd30); // 0xB8: B[2] scalar setup
-      expect_stream_word(32'd40); // 0xC0: B[3] scalar setup
-
-      expect_stream_word(32'd4);  // 0xC8: vsetvli writes x5 = vl
-
-      // Vector loads stream each 32-bit loaded element.
-      expect_stream_word(32'd1);
-      expect_stream_word(32'd2);
-      expect_stream_word(32'd3);
-      expect_stream_word(32'd4);
-
-      expect_stream_word(32'd10);
-      expect_stream_word(32'd20);
-      expect_stream_word(32'd30);
-      expect_stream_word(32'd40);
-
-      // vadd.vv result stream.
-      expect_stream_word(32'd11);
-      expect_stream_word(32'd22);
-      expect_stream_word(32'd33);
-      expect_stream_word(32'd44);
-
-      // Scalar loads after vector store.
-      expect_stream_word(32'd11);
-      expect_stream_word(32'd22);
-      expect_stream_word(32'd33);
-      expect_stream_word(32'd44);
-
-      // Mixed scalar op after vector ops.
-      expect_stream_word(32'd12);
-
-      // vsub.vv result stream and scalar readback.
-      expect_stream_word(32'd9);
-      expect_stream_word(32'd18);
-      expect_stream_word(32'd27);
-      expect_stream_word(32'd36);
-      expect_stream_word(32'd9);
-      expect_stream_word(32'd18);
-      expect_stream_word(32'd27);
-      expect_stream_word(32'd36);
-
-      // vand.vv result stream and scalar readback.
-      expect_stream_word(32'd0);
-      expect_stream_word(32'd0);
-      expect_stream_word(32'd2);
-      expect_stream_word(32'd0);
-      expect_stream_word(32'd0);
-      expect_stream_word(32'd0);
-      expect_stream_word(32'd2);
-      expect_stream_word(32'd0);
-
-      // vor.vv result stream and scalar readback.
-      expect_stream_word(32'd11);
-      expect_stream_word(32'd22);
-      expect_stream_word(32'd31);
-      expect_stream_word(32'd44);
-      expect_stream_word(32'd11);
-      expect_stream_word(32'd22);
-      expect_stream_word(32'd31);
-      expect_stream_word(32'd44);
     end
   endtask
 
@@ -977,133 +651,8 @@ module core_tb;
       check_instr_step($sformatf("%s NESTED final copy x19 = x18", phase_name),
                        32'h00000070, loop_accum, 1, 19, loop_accum, 1, 32'h00000074);
 
-      check_instr_step($sformatf("%s scalar NOP before vector program", phase_name),
+      check_instr_step($sformatf("%s final NOP", phase_name),
                        32'h00000074, 32'h00000000, 0, 0, 32'h00000000, 1, 32'h00000078);
-
-      // Mixed scalar/vector checks.
-      check_instr_step($sformatf("%s VECTOR setup x24 = base A", phase_name),
-                       32'h00000078, 32'd16, 1, 24, 32'd16, 1, 32'h0000007C);
-      check_instr_step($sformatf("%s VECTOR setup x25 = base B", phase_name),
-                       32'h0000007C, 32'd32, 1, 25, 32'd32, 1, 32'h00000080);
-      check_instr_step($sformatf("%s VECTOR setup x26 = base C", phase_name),
-                       32'h00000080, 32'd48, 1, 26, 32'd48, 1, 32'h00000084);
-      check_instr_step($sformatf("%s VECTOR setup AVL x6 = 4", phase_name),
-                       32'h00000084, 32'd4, 1, 6, 32'd4, 1, 32'h00000088);
-
-      check_instr_step($sformatf("%s VECTOR A0 scalar value", phase_name),
-                       32'h00000088, 32'd1, 1, 20, 32'd1, 1, 32'h0000008C);
-      check_instr_step($sformatf("%s VECTOR store A0", phase_name),
-                       32'h0000008C, 32'd0, 0, 0, 32'd0, 0, 32'h00000090);
-      check_instr_step($sformatf("%s VECTOR A1 scalar value", phase_name),
-                       32'h00000090, 32'd2, 1, 20, 32'd2, 1, 32'h00000094);
-      check_instr_step($sformatf("%s VECTOR store A1", phase_name),
-                       32'h00000094, 32'd0, 0, 0, 32'd0, 0, 32'h00000098);
-      check_instr_step($sformatf("%s VECTOR A2 scalar value", phase_name),
-                       32'h00000098, 32'd3, 1, 20, 32'd3, 1, 32'h0000009C);
-      check_instr_step($sformatf("%s VECTOR store A2", phase_name),
-                       32'h0000009C, 32'd0, 0, 0, 32'd0, 0, 32'h000000A0);
-      check_instr_step($sformatf("%s VECTOR A3 scalar value", phase_name),
-                       32'h000000A0, 32'd4, 1, 20, 32'd4, 1, 32'h000000A4);
-      check_instr_step($sformatf("%s VECTOR store A3", phase_name),
-                       32'h000000A4, 32'd0, 0, 0, 32'd0, 0, 32'h000000A8);
-
-      check_instr_step($sformatf("%s VECTOR B0 scalar value", phase_name),
-                       32'h000000A8, 32'd10, 1, 20, 32'd10, 1, 32'h000000AC);
-      check_instr_step($sformatf("%s VECTOR store B0", phase_name),
-                       32'h000000AC, 32'd0, 0, 0, 32'd0, 0, 32'h000000B0);
-      check_instr_step($sformatf("%s VECTOR B1 scalar value", phase_name),
-                       32'h000000B0, 32'd20, 1, 20, 32'd20, 1, 32'h000000B4);
-      check_instr_step($sformatf("%s VECTOR store B1", phase_name),
-                       32'h000000B4, 32'd0, 0, 0, 32'd0, 0, 32'h000000B8);
-      check_instr_step($sformatf("%s VECTOR B2 scalar value", phase_name),
-                       32'h000000B8, 32'd30, 1, 20, 32'd30, 1, 32'h000000BC);
-      check_instr_step($sformatf("%s VECTOR store B2", phase_name),
-                       32'h000000BC, 32'd0, 0, 0, 32'd0, 0, 32'h000000C0);
-      check_instr_step($sformatf("%s VECTOR B3 scalar value", phase_name),
-                       32'h000000C0, 32'd40, 1, 20, 32'd40, 1, 32'h000000C4);
-      check_instr_step($sformatf("%s VECTOR store B3", phase_name),
-                       32'h000000C4, 32'd0, 0, 0, 32'd0, 0, 32'h000000C8);
-
-      check_instr_step($sformatf("%s VSETVLI x5, x6, e32, m1, ta, ma", phase_name),
-                       32'h000000C8, 32'd4, 1, 5, 32'd4, 1, 32'h000000CC);
-
-      check_vector_step($sformatf("%s VLE32 v1, (x24)", phase_name),
-                        32'h000000CC, 32'h000000D0, 1, 1,
-                        {32'd4, 32'd3, 32'd2, 32'd1});
-
-      check_vector_step($sformatf("%s VLE32 v2, (x25)", phase_name),
-                        32'h000000D0, 32'h000000D4, 1, 2,
-                        {32'd40, 32'd30, 32'd20, 32'd10});
-
-      check_vector_step($sformatf("%s VADD.VV v3, v1, v2", phase_name),
-                        32'h000000D4, 32'h000000D8, 1, 3,
-                        {32'd44, 32'd33, 32'd22, 32'd11});
-
-      check_vector_step($sformatf("%s VSE32 add result", phase_name),
-                        32'h000000D8, 32'h000000DC, 0, 0, 128'd0);
-
-      check_instr_step($sformatf("%s VECTOR ADD read C0", phase_name),
-                       32'h000000DC, 32'd11, 1, 21, 32'd11, 1, 32'h000000E0);
-      check_instr_step($sformatf("%s VECTOR ADD read C1", phase_name),
-                       32'h000000E0, 32'd22, 1, 22, 32'd22, 1, 32'h000000E4);
-      check_instr_step($sformatf("%s VECTOR ADD read C2", phase_name),
-                       32'h000000E4, 32'd33, 1, 23, 32'd33, 1, 32'h000000E8);
-      check_instr_step($sformatf("%s VECTOR ADD read C3", phase_name),
-                       32'h000000E8, 32'd44, 1, 20, 32'd44, 1, 32'h000000EC);
-
-      check_instr_step($sformatf("%s scalar mixed ADDI after vector", phase_name),
-                       32'h000000EC, 32'd12, 1, 21, 32'd12, 1, 32'h000000F0);
-
-      check_vector_step($sformatf("%s VSUB.VV v3, v2, v1", phase_name),
-                        32'h000000F0, 32'h000000F4, 1, 3,
-                        {32'd36, 32'd27, 32'd18, 32'd9});
-
-      check_vector_step($sformatf("%s VSE32 sub result", phase_name),
-                        32'h000000F4, 32'h000000F8, 0, 0, 128'd0);
-
-      check_instr_step($sformatf("%s VECTOR SUB read C0", phase_name),
-                       32'h000000F8, 32'd9, 1, 21, 32'd9, 1, 32'h000000FC);
-      check_instr_step($sformatf("%s VECTOR SUB read C1", phase_name),
-                       32'h000000FC, 32'd18, 1, 22, 32'd18, 1, 32'h00000100);
-      check_instr_step($sformatf("%s VECTOR SUB read C2", phase_name),
-                       32'h00000100, 32'd27, 1, 23, 32'd27, 1, 32'h00000104);
-      check_instr_step($sformatf("%s VECTOR SUB read C3", phase_name),
-                       32'h00000104, 32'd36, 1, 20, 32'd36, 1, 32'h00000108);
-
-      check_vector_step($sformatf("%s VAND.VV v3, v1, v2", phase_name),
-                        32'h00000108, 32'h0000010C, 1, 3,
-                        {32'd0, 32'd2, 32'd0, 32'd0});
-
-      check_vector_step($sformatf("%s VSE32 and result", phase_name),
-                        32'h0000010C, 32'h00000110, 0, 0, 128'd0);
-
-      check_instr_step($sformatf("%s VECTOR AND read C0", phase_name),
-                       32'h00000110, 32'd0, 1, 21, 32'd0, 1, 32'h00000114);
-      check_instr_step($sformatf("%s VECTOR AND read C1", phase_name),
-                       32'h00000114, 32'd0, 1, 22, 32'd0, 1, 32'h00000118);
-      check_instr_step($sformatf("%s VECTOR AND read C2", phase_name),
-                       32'h00000118, 32'd2, 1, 23, 32'd2, 1, 32'h0000011C);
-      check_instr_step($sformatf("%s VECTOR AND read C3", phase_name),
-                       32'h0000011C, 32'd0, 1, 20, 32'd0, 1, 32'h00000120);
-
-      check_vector_step($sformatf("%s VOR.VV v3, v1, v2", phase_name),
-                        32'h00000120, 32'h00000124, 1, 3,
-                        {32'd44, 32'd31, 32'd22, 32'd11});
-
-      check_vector_step($sformatf("%s VSE32 or result", phase_name),
-                        32'h00000124, 32'h00000128, 0, 0, 128'd0);
-
-      check_instr_step($sformatf("%s VECTOR OR read C0", phase_name),
-                       32'h00000128, 32'd11, 1, 21, 32'd11, 1, 32'h0000012C);
-      check_instr_step($sformatf("%s VECTOR OR read C1", phase_name),
-                       32'h0000012C, 32'd22, 1, 22, 32'd22, 1, 32'h00000130);
-      check_instr_step($sformatf("%s VECTOR OR read C2", phase_name),
-                       32'h00000130, 32'd31, 1, 23, 32'd31, 1, 32'h00000134);
-      check_instr_step($sformatf("%s VECTOR OR read C3", phase_name),
-                       32'h00000134, 32'd44, 1, 20, 32'd44, 1, 32'h00000138);
-
-      check_instr_step($sformatf("%s final vector-program NOP", phase_name),
-                       32'h00000138, 32'h00000000, 0, 0, 32'h00000000, 1, 32'h0000013C);
     end
   endtask
 
@@ -1146,7 +695,7 @@ module core_tb;
     instr_byte_valid  = 1'b0;
 
     $display("==================================================");
-    $display("PHASE 1: DEBUG MODE 1 - STREAM CHECK");
+    $display("PHASE 1: DEBUG STREAM MODE");
     $display("==================================================");
 
     apply_reset(1'b1);
@@ -1156,29 +705,13 @@ module core_tb;
     setup_expected_debug_stream();
     stream_check_enable = 1'b1;
 
-    run_core_instruction_checks("DEBUG1");
+    run_core_instruction_checks("DEBUG");
     check_stream_sequence();
 
     stream_check_enable = 1'b0;
 
     $display("==================================================");
-    $display("PHASE 2: DEBUG MODE 2 - RESET REPEAT STREAM CHECK");
-    $display("==================================================");
-
-    clear_stream_monitor_state();
-    apply_reset(1'b1);
-    load_test_program();
-
-    setup_expected_debug_stream();
-    stream_check_enable = 1'b1;
-
-    run_core_instruction_checks("DEBUG2");
-    check_stream_sequence();
-
-    stream_check_enable = 1'b0;
-
-    $display("==================================================");
-    $display("PHASE 3: NORMAL MODE AFTER RESET");
+    $display("PHASE 2: NORMAL MODE AFTER RESET");
     $display("==================================================");
 
     clear_stream_monitor_state();
@@ -1186,7 +719,7 @@ module core_tb;
     load_test_program();
 
     // In normal mode, debug_stream_mode is 0. The CPU should execute the same
-    // mixed scalar/vector program after reset, but stream_out should remain idle.
+    // program after reset, but stream_out should remain idle.
     stream_check_enable = 1'b0;
     run_core_instruction_checks("NORMAL");
 

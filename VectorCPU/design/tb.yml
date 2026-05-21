@@ -1,0 +1,31 @@
+# Simulation testbench for the CPU
+sim.inputs.top_module: "core_tb"
+sim.inputs.tb_name: "core_tb"
+sim.inputs.timescale: "1ns/1ps"
+sim.inputs.timing_annotated: true
+sim.inputs.input_files:
+  - ../ECE209/CPU/sc_pkg.sv
+  - ../ECE209/CPU/mux2.sv
+  - ../ECE209/CPU/mux3.sv
+  - ../ECE209/CPU/imm_gen.sv
+  - ../ECE209/CPU/control.sv
+  - ../ECE209/CPU/alu_control.sv
+  - ../ECE209/CPU/alu.sv
+  - ../ECE209/CPU/regfile.sv
+  - ../ECE209/CPU/instr_mem.sv
+  - ../ECE209/CPU/data_memory.sv
+  - ../ECE209/CPU/instr_loader.sv
+  - ../ECE209/CPU/core.sv
+  - ../ECE209/CPU/stream_out.sv
+  - ../ECE209/CPU/chip_top.sv
+  - ../ECE209/CPU/core_tb.sv
+sim.inputs.options:
+  - "+vcs+vcdpluson"
+  - "+vcs+vcdplusmemon"
+  - "+vcs+vcdplusautoflushon"
+  - "-sverilog"
+  - "-debug_pp"
+  - "+define+FUNCTIONAL"
+  - "+define+UNIT_DELAY"
+  - "+warn=noSDFCOM_UHICD"
+  - "+warn=noSDFCOM_ANICD"
