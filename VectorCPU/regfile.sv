@@ -7,8 +7,7 @@ module regfile (
     input  logic [31:0] rd_wdata,
     input  logic        rd_write_enable,
     output logic [31:0] rs1_rdata,
-    output logic [31:0] rs2_rdata,
-    output logic        write_back_valid
+    output logic [31:0] rs2_rdata
 );
   logic [31:0] regs [31:0];
   integer i;
@@ -18,13 +17,8 @@ module regfile (
       for (i = 0; i < 32; i = i + 1) begin
         regs[i] <= 32'b0;
       end
-      write_back_valid <= 1'b0;
-    end else begin
-      write_back_valid <= 1'b0;
-      if (rd_write_enable) begin
-          regs[rd_addr] <= rd_wdata;
-          write_back_valid <= 1'b1;
-      end
+    end else if (rd_write_enable) begin
+      regs[rd_addr] <= rd_wdata;
     end
   end
 

@@ -7,8 +7,7 @@ module vector_decode (
     output logic        vec_decode_illegal_o,
 
     output logic [10:0] v_zimm_o,
-    output logic        v_vta_o,
-    output logic        v_vma_o
+    output logic        v_vta_o
 );
   import sc_pkg::*;
 
@@ -50,7 +49,6 @@ module vector_decode (
   assign v_vlmul  = v_zimm_o[2:0];
   assign v_vsew   = v_zimm_o[5:3];
   assign v_vta_o  = v_zimm_o[6];
-  assign v_vma_o  = v_zimm_o[7];
 
   assign is_vector_opcode_o =
       (opcode == OPC_VECTOR) ||

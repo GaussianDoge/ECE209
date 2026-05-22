@@ -10,7 +10,6 @@ module vector_control (
     input  logic [31:0]      rs1_data_i,
 
     input  logic             v_vta_i,
-    input  logic             v_vma_i,
 
     input  logic [127:0]     vreg_rd_vec_i,
     input  logic [127:0]     simd_vd_result_i,
@@ -49,7 +48,6 @@ module vector_control (
   import sc_pkg::*;
 
   logic        vta_reg;
-  logic        vma_reg;
   logic [2:0]  vl_reg;
 
   vec_op_e     vec_op_q;
@@ -79,8 +77,14 @@ module vector_control (
   assign vec_setvli_execute_o =
       instr_execute_en_i && (vec_op_i == VEC_SET_VLI);
 
+  // vsetvli AVL handling, including the RVV rs1 = x0 special cases:
+  //   rs1 = x0, rd != x0 : set vl = VLMAX (4 in this configuration)
+  //   rs1 = x0, rd = x0  : keep the current vl unchanged
+  //   otherwise          : vl = min(rs1 value, VLMAX)
   always_comb begin
-    if (rs1_data_i > 32'd4) begin
+    if (rs1_i == 5'd0) begin
+      vl_next_o = (rd_i == 5'd0) ? vl_reg : 3'd4;
+    end else if (rs1_data_i > 32'd4) begin
       vl_next_o = 3'd4;
     end else begin
       vl_next_o = rs1_data_i[2:0];
@@ -189,7 +193,6 @@ module vector_control (
     if (rst) begin
       vector_config_valid_o <= 1'b0;
       vta_reg               <= 1'b0;
-      vma_reg               <= 1'b0;
 
       vec_busy_o            <= 1'b0;
       vec_op_q              <= VEC_NONE;
@@ -204,7 +207,6 @@ module vector_control (
       if (vec_setvli_execute_o) begin
         vector_config_valid_o <= 1'b1;
         vta_reg               <= v_vta_i;
-        vma_reg               <= v_vma_i;
         vl_reg                <= vl_next_o;
       end
 

@@ -3,7 +3,6 @@ module instr_mem #(
     localparam int IMEM_AW   = $clog2(IMEM_WORDS)
 ) (
     input  logic               clk,
-    input  logic               rst,
     input  logic               wr_en,
     input  logic [IMEM_AW-1:0] wr_addr,
     input  logic [31:0]        wr_data,
@@ -12,16 +11,12 @@ module instr_mem #(
 );
   logic [31:0] mem [0:IMEM_WORDS-1];
 
+  // Instruction memory is not reset: every word is written by instr_loader
+  // (under load_mode) before the CPU fetches it, and leaving the array
+  // reset-free lets it map to a RAM macro / flop array without reset wiring.
   always_ff @(posedge clk) begin
-    if (rst) begin
-      integer i;
-      for (i = 0; i < IMEM_WORDS; i = i + 1) begin
-        mem[i] <= 32'b0;
-      end
-    end else begin
-      if (wr_en) begin
-        mem[wr_addr] <= wr_data;
-      end
+    if (wr_en) begin
+      mem[wr_addr] <= wr_data;
     end
   end
 

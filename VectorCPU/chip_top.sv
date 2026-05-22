@@ -49,6 +49,7 @@ unmasked vector instructions only
       .rst              (rst),
       .load_mode        (load_mode),
       .cpu_en           (core_cpu_en),
+      .debug_stream_mode(debug_stream_mode),
 
       .instr_byte_in    (instr_byte_in),
       .instr_byte_valid (instr_byte_valid),

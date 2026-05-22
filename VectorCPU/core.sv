@@ -7,6 +7,7 @@ module core #(
     input  logic        rst,
     input  logic        load_mode,
     input  logic        cpu_en,
+    input  logic        debug_stream_mode,
 
     input  logic [7:0]  instr_byte_in,
     input  logic        instr_byte_valid,
@@ -16,6 +17,17 @@ module core #(
     output logic        write_back_valid
 );
   import sc_pkg::*;
+
+  // ---------------------------------------------------------------------------
+  // Timing model: this core is single-cycle by design. Every scalar instruction
+  // completes in one clock, so for a load the combinational path runs:
+  //   PC -> instr_mem (comb read) -> decode -> regfile read -> ALU
+  //      -> data_memory (comb read) -> writeback mux -> regfile setup.
+  // That path crosses BOTH memories in one cycle and is the Fmax bottleneck.
+  // It is an accepted simplicity tradeoff; the testbench and the 10ns clock
+  // constraint assume single-cycle semantics. Raising Fmax would require
+  // synchronous-read memories plus fetch/stall pipelining (a larger rework).
+  // ---------------------------------------------------------------------------
 
   // Simplified vector configuration:
   //   VLEN = 128 bits
@@ -101,7 +113,6 @@ module core #(
   logic [31:0] simd_lane_wb_data;
   logic [31:0] wb_data;
   logic        rd_write_enable;
-  logic        scalar_regfile_wb_valid;
   logic        scalar_wb_fire;
   logic        vector_wb_valid;
   logic        vector_wb_from_simd;
@@ -126,7 +137,6 @@ module core #(
 
   logic [10:0] v_zimm;
   logic        v_vta;
-  logic        v_vma;
 
   logic        vector_config_valid;
   logic        vec_busy;
@@ -175,7 +185,6 @@ module core #(
       .IMEM_WORDS(IMEM_WORDS)
   ) u_instr_mem (
       .clk       (clk),
-      .rst       (rst),
       .wr_en     (imem_we & load_mode),
       .wr_addr   (imem_waddr),
       .wr_data   (imem_wdata),
@@ -204,8 +213,7 @@ module core #(
       .vec_op_o                (vec_op),
       .vec_decode_illegal_o    (vec_decode_illegal),
       .v_zimm_o                (v_zimm),
-      .v_vta_o                 (v_vta),
-      .v_vma_o                 (v_vma)
+      .v_vta_o                 (v_vta)
   );
 
   assign scalar_decode_illegal = main_decode_illegal | alu_decode_illegal;
@@ -238,8 +246,7 @@ module core #(
       .rd_wdata         (wb_data),
       .rd_write_enable  (rd_write_enable),
       .rs1_rdata        (rs1_data),
-      .rs2_rdata        (rs2_data),
-      .write_back_valid (scalar_regfile_wb_valid)
+      .rs2_rdata        (rs2_data)
   );
 
   imm_gen u_imm_gen (
@@ -339,7 +346,6 @@ module core #(
       .rs2_i                  (rs2),
       .rs1_data_i             (rs1_data),
       .v_vta_i                (v_vta),
-      .v_vma_i                (v_vma),
       .vreg_rd_vec_i          (vreg_rd_vec),
       .simd_vd_result_i       (simd_vd_result),
       .data_mem_read_data_i   (data_mem_read_data),
@@ -506,7 +512,9 @@ module core #(
 
   // For vector loads, update one 32-bit load word every 4 cycles so the
   // unchanged stream_out.sv can output all four bytes from stable data_in.
-  assign vec_load_step_ready = (vec_load_hold_count == 2'd0);
+  // Only debug streaming needs that 4-cycle hold; in normal mode each element
+  // advances in a single cycle (~4x faster vector loads).
+  assign vec_load_step_ready = !debug_stream_mode || (vec_load_hold_count == 2'd0);
 
   always_ff @(posedge clk or posedge core_rst) begin
     if (core_rst) begin
@@ -522,13 +530,16 @@ module core #(
   // writeback/stream path is 32 bits. Lane 0 is emitted immediately, then the
   // next lane is emitted every 4 cycles. write_back_data remains stable between
   // pulses so stream_out can consume bytes [7:0], [15:8], [23:16], [31:24].
+  // The serializer only runs in debug streaming mode. In normal mode the SIMD
+  // ALU result is already committed to the vector regfile in one cycle, so the
+  // ~16-cycle drain is skipped and the core resumes immediately.
   always_ff @(posedge clk or posedge core_rst) begin
     if (core_rst) begin
       simd_stream_active     <= 1'b0;
       simd_stream_payload    <= 128'd0;
       simd_stream_lane       <= 2'd0;
       simd_stream_hold_count <= 2'd0;
-    end else if (vec_simd_wb_valid) begin
+    end else if (vec_simd_wb_valid && debug_stream_mode) begin
       simd_stream_payload    <= simd_vd_result;
       simd_stream_active     <= 1'b1;
       simd_stream_lane       <= 2'd1;

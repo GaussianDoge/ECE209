@@ -18,6 +18,9 @@ sim.inputs.input_files:
   - ../ECE209/CPU/core.sv
   - ../ECE209/CPU/stream_out.sv
   - ../ECE209/CPU/chip_top.sv
+# Testbench-only file. Kept for gate-level sim-syn / sim-par (the design
+# input_files above get replaced by the synthesized/placed netlist there).
+sim.inputs.tb_input_files:
   - ../ECE209/CPU/core_tb.sv
 sim.inputs.options:
   - "+vcs+vcdpluson"
