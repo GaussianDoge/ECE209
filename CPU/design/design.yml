@@ -228,6 +228,9 @@ par.power_straps_mode: manual
 par.power_straps_script_contents: |
   set_db timing_enable_simultaneous_setup_hold_mode false
 
+  # filler-gap for ESD 10g.
+  setPlaceMode -timingDriven true -placeIoPins false -fillerGapEffort high -fillerGapMinGap 0.56
+
   # Do not allow normal routing to use METAL6.
   catch {setNanoRouteMode -routeBottomRoutingLayer METAL1}
   catch {setNanoRouteMode -routeTopRoutingLayer METAL5}
