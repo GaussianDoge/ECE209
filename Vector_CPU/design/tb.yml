@@ -1,0 +1,38 @@
+# Simulation testbench for the CPU
+sim.inputs.top_module: "core_tb_short2"
+sim.inputs.tb_name: "core_tb_short2"
+sim.inputs.timescale: "1ns/1ps"
+sim.inputs.timing_annotated: true
+sim.inputs.input_files:
+  - ../ECE209/Vector_CPU/sc_pkg.sv
+  - ../ECE209/Vector_CPU/mux2.sv
+  - ../ECE209/Vector_CPU/mux3.sv
+  - ../ECE209/Vector_CPU/imm_gen.sv
+  - ../ECE209/Vector_CPU/control.sv
+  - ../ECE209/Vector_CPU/alu_control.sv
+  - ../ECE209/Vector_CPU/alu.sv
+  - ../ECE209/Vector_CPU/regfile.sv
+  - ../ECE209/Vector_CPU/instr_mem.sv
+  - ../ECE209/Vector_CPU/data_memory.sv
+  - ../ECE209/Vector_CPU/instr_loader.sv
+  - ../ECE209/Vector_CPU/simd_alu_4lane.sv
+  - ../ECE209/Vector_CPU/vector_regfile.sv
+  - ../ECE209/Vector_CPU/vector_decode.sv
+  - ../ECE209/Vector_CPU/vector_control.sv
+  - ../ECE209/Vector_CPU/core.sv
+  - ../ECE209/Vector_CPU/stream_out.sv
+  - ../ECE209/Vector_CPU/chip_top.sv
+# Testbench-only file. Kept for gate-level sim-syn / sim-par (the design
+# input_files above get replaced by the synthesized/placed netlist there).
+sim.inputs.tb_input_files:
+  - ../ECE209/Vector_CPU/core_tb_short2.sv
+sim.inputs.options:
+  - "+vcs+vcdpluson"
+  - "+vcs+vcdplusmemon"
+  - "+vcs+vcdplusautoflushon"
+  - "-sverilog"
+  - "-debug_pp"
+  - "+define+FUNCTIONAL"
+  - "+define+UNIT_DELAY"
+  - "+warn=noSDFCOM_UHICD"
+  - "+warn=noSDFCOM_ANICD"

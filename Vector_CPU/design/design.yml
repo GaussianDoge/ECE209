@@ -1,20 +1,24 @@
 
 synthesis.inputs.top_module: "chip_top"
 synthesis.inputs.input_files:
-  - ../ECE209/CPU/sc_pkg.sv
-  - ../ECE209/CPU/mux2.sv
-  - ../ECE209/CPU/mux3.sv
-  - ../ECE209/CPU/imm_gen.sv
-  - ../ECE209/CPU/control.sv
-  - ../ECE209/CPU/alu_control.sv
-  - ../ECE209/CPU/alu.sv
-  - ../ECE209/CPU/regfile.sv
-  - ../ECE209/CPU/instr_mem.sv
-  - ../ECE209/CPU/data_memory.sv
-  - ../ECE209/CPU/instr_loader.sv
-  - ../ECE209/CPU/core.sv
-  - ../ECE209/CPU/stream_out.sv
-  - ../ECE209/CPU/chip_top.sv
+  - ../ECE209/Vector_CPU/sc_pkg.sv
+  - ../ECE209/Vector_CPU/mux2.sv
+  - ../ECE209/Vector_CPU/mux3.sv
+  - ../ECE209/Vector_CPU/imm_gen.sv
+  - ../ECE209/Vector_CPU/control.sv
+  - ../ECE209/Vector_CPU/alu_control.sv
+  - ../ECE209/Vector_CPU/alu.sv
+  - ../ECE209/Vector_CPU/regfile.sv
+  - ../ECE209/Vector_CPU/instr_mem.sv
+  - ../ECE209/Vector_CPU/data_memory.sv
+  - ../ECE209/Vector_CPU/instr_loader.sv
+  - ../ECE209/Vector_CPU/simd_alu_4lane.sv
+  - ../ECE209/Vector_CPU/vector_regfile.sv
+  - ../ECE209/Vector_CPU/vector_decode.sv
+  - ../ECE209/Vector_CPU/vector_control.sv
+  - ../ECE209/Vector_CPU/core.sv
+  - ../ECE209/Vector_CPU/stream_out.sv
+  - ../ECE209/Vector_CPU/chip_top.sv
 
 vlsi.core:
   technology: tsmc180
