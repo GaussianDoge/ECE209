@@ -195,34 +195,34 @@ vlsi.inputs.pin.assignments:
   - pins: "stream_valid_out"
     side: top
     layers: ["METAL2"]
-    location: [260.0, 710.0]
+    location: [180.0, 710.0]
 
 
   # Left side: clock/reset/control pins.
   - pins: "rst"
     side: left
     layers: ["METAL2"]
-    location: [10.0, 480.0]
+    location: [10.0, 560.0]
 
   - pins: "clk"
     side: left
     layers: ["METAL2"]
-    location: [10.0, 400.0]
+    location: [10.0, 480.0]
 
   - pins: "load_mode"
     side: left
     layers: ["METAL2"]
-    location: [10.0, 320.0]
+    location: [10.0, 400.0]
 
   - pins: "cpu_en"
     side: left
     layers: ["METAL2"]
-    location: [10.0, 240.0]
+    location: [10.0, 320.0]
 
   - pins: "debug_stream_mode"
     side: left
     layers: ["METAL2"]
-    location: [10.0, 160.0]
+    location: [10.0, 240.0]
 
 par.power_straps_mode: manual
 par.power_straps_script_contents: |
