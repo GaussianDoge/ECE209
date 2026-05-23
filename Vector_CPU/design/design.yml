@@ -236,6 +236,16 @@ par.power_straps_mode: manual
 par.power_straps_script_contents: |
   set_db timing_enable_simultaneous_setup_hold_mode false
 
+  if {[llength [info commands setPlaceMode]]} {
+    setPlaceMode -timingDriven true -placeIoPins false -fillerGapEffort high -fillerGapMinGap 0.56
+  } elseif {[llength [info commands eval_legacy]]} {
+    eval_legacy {
+      setPlaceMode -timingDriven true -placeIoPins false -fillerGapEffort high -fillerGapMinGap 0.56
+    }
+  } else {
+    error "Cannot apply setPlaceMode: neither setPlaceMode nor eval_legacy exists in this Innovus session."
+  }
+
   # Do not allow normal routing to use METAL6.
   catch {setNanoRouteMode -routeBottomRoutingLayer METAL1}
   catch {setNanoRouteMode -routeTopRoutingLayer METAL5}
