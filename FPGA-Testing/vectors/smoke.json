@@ -1,0 +1,49 @@
+{
+  "name": "smoke",
+  "imem_words": 32,
+  "data_mem_bytes": 64,
+  "program_words": [
+    47186067,
+    83943699,
+    104903059,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "expected_words": [
+    45,
+    125,
+    1
+  ],
+  "run_cycles": 4096,
+  "source": {
+    "path": "Vector_CPU/core_tb_short2.sv",
+    "sha256": "e5be6ac409ae4edc229b11c1b6e57ec8b1f8b06edf2f5434a7e483a0de14dccf"
+  }
+}

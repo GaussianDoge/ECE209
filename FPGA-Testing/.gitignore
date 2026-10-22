@@ -1,0 +1,5 @@
+build/
+overlay/
+__pycache__/
+*.pyc
+pcb_results.json
