@@ -136,6 +136,15 @@ module vector_pcb_tester #(
                     pcb_clk <= 0; pcb_rst <= 1; pcb_cpu_en <= 0;
                     pcb_load_mode <= 0; pcb_instr_byte_valid <= 0;
                     pcb_instr_byte_in <= 0;
+                end else if (opcode == 5) begin
+                    // Live peek, allowed while busy: 0 = returned data pins,
+                    // 1 = {clk, rst, load, cpu_en, debug, byte_valid, 0, stream_valid}.
+                    if (address == 0) read_data <= rx_sync[7:0];
+                    else if (address == 1)
+                        read_data <= {pcb_clk, pcb_rst, pcb_load_mode, pcb_cpu_en,
+                                      pcb_debug_stream_mode, pcb_instr_byte_valid,
+                                      1'b0, rx_sync[8]};
+                    else command_error <= 1;
                 end else if (busy) command_error <= 1;
                 else case (opcode)
                     0: begin

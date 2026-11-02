@@ -1,0 +1,48 @@
+{
+  "name": "smoke_safe01",
+  "imem_words": 32,
+  "data_mem_bytes": 64,
+  "program_words": [
+    80740499,
+    184607507,
+    209761171,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "expected_words": [
+    77,
+    253,
+    1
+  ],
+  "run_cycles": 4096,
+  "source": {
+    "note": "smoke with operands chosen so instr_byte_in[0]==[1] in every byte"
+  }
+}

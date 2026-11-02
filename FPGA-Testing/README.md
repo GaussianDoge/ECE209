@@ -45,37 +45,45 @@ cables must match it. PCB numbers are KiCad pad numbers; locate physical
 pin 1 before wiring. Paired PCB pins are tied together: use either member,
 not two FPGA drivers. Directions below are from the FPGA's perspective.
 
-| Signal | Direction | PYNQ connector | Package pin | PCB header |
+All signals use the PYNQ-Z2 Raspberry Pi 40-pin header. Chip inputs run
+along the even row (plus rst on odd pin 37), chip outputs along the odd row:
+stream_data_out[0..7] on pins 11-33, then stream_valid_out on pin 35.
+
+| Signal | Direction | Pi header pin | Package pin | PCB header |
 |---|---|---|---|---|
-| instr_byte_in[0] | OUT | JA 1 | Y18 | J20 3/4 |
-| instr_byte_in[1] | OUT | JA 2 | Y19 | J21 1/2 |
-| instr_byte_in[2] | OUT | JA 3 | Y16 | J21 3/4 |
-| instr_byte_in[3] | OUT | JA 4 | Y17 | J5 1/2 |
-| instr_byte_in[4] | OUT | JA 7 | U18 | J5 3/4 |
-| instr_byte_in[5] | OUT | JA 8 | U19 | J14 1/2 |
-| instr_byte_in[6] | OUT | JA 9 | W18 | J14 3/4 |
-| instr_byte_in[7] | OUT | JA 10 | W19 | J15 3/4 |
-| instr_byte_valid | OUT | Arduino D0 | T14 | J15 1/2 |
-| rst | OUT | Arduino D1 | U12 | J18 1/2 |
-| clk | OUT | Arduino D2 | U13 | J18 3/4 |
-| load_mode | OUT | Arduino D3 | V13 | J19 1/2 |
-| cpu_en | OUT | Arduino D4 | V15 | J19 3/4 |
-| debug_stream_mode | OUT | Arduino D5 | T15 | J20 1/2 |
-| stream_data_out[0] | IN | JB 1 | W14 | J16 3/4 |
-| stream_data_out[1] | IN | JB 2 | Y14 | J16 1/2 |
-| stream_data_out[2] | IN | JB 3 | T11 | J22 3/4 |
-| stream_data_out[3] | IN | JB 4 | T10 | J22 1/2 |
-| stream_data_out[4] | IN | JB 7 | V16 | J24 3/4 |
-| stream_data_out[5] | IN | JB 8 | W16 | J24 1/2 |
-| stream_data_out[6] | IN | JB 9 | V12 | J17 3/4 |
-| stream_data_out[7] | IN | JB 10 | W13 | J17 1/2 |
-| stream_valid_out | IN | Arduino D6 | R16 | J23 3/4 |
+| instr_byte_in[0] | OUT | 8 | V6 | J20 3/4 |
+| instr_byte_in[1] | OUT | 10 | Y6 | J21 1/2 |
+| instr_byte_in[2] | OUT | 12 | C20 | J21 3/4 |
+| instr_byte_in[3] | OUT | 16 | W6 | J5 1/2 |
+| instr_byte_in[4] | OUT | 18 | Y7 | J5 3/4 |
+| instr_byte_in[5] | OUT | 22 | F20 | J14 1/2 |
+| instr_byte_in[6] | OUT | 24 | F19 | J14 3/4 |
+| instr_byte_in[7] | OUT | 26 | U19 | J15 3/4 |
+| instr_byte_valid | OUT | 28 | Y17 | J15 1/2 |
+| debug_stream_mode | OUT | 32 | B20 | J20 1/2 |
+| cpu_en | OUT | 36 | B19 | J19 3/4 |
+| load_mode | OUT | 38 | A20 | J19 1/2 |
+| clk | OUT | 40 | Y9 | J18 3/4 |
+| rst | OUT | 37 | W9 | J18 1/2 |
+| stream_valid_out | IN | 35 | Y8 | J23 3/4 |
+| stream_data_out[7] | IN | 33 | W8 | J17 1/2 |
+| stream_data_out[6] | IN | 31 | U18 | J17 3/4 |
+| stream_data_out[5] | IN | 29 | Y19 | J24 1/2 |
+| stream_data_out[4] | IN | 23 | W10 | J24 3/4 |
+| stream_data_out[3] | IN | 21 | V10 | J22 1/2 |
+| stream_data_out[2] | IN | 19 | V8 | J22 3/4 |
+| stream_data_out[1] | IN | 15 | U8 | J16 1/2 |
+| stream_data_out[0] | IN | 11 | U7 | J16 3/4 |
 
 Route the IN signals through return-path translation if required above.
 Connect PYNQ ground to PCB ground; these signal headers' pins 5/6 are ground.
-Pmod pins 5/11 are ground; 6/12 are 3.3 V supplies, not signals. Leave J23
-pins 1/2 unused: they are a separate net. JA shares signals with the Raspberry
-Pi header; do not attach another device to those shared signals.
+Pi header ground pins are 6, 9, 14, 20, 25, 30, 34, 39. Pins 1/17 are 3.3 V
+and pins 2/4 are 5 V supplies: never connect them to the PCB. Pins 3, 5, 7,
+13, 27 are unused; pin 13 (GPIO27) is absent from the master XDC. The board pulls up pins 3, 5, 27, 28; pin 28 carries
+instr_byte_valid, which is harmless before configuration because load_mode
+and clk are pulled low by the PCB dividers. Leave J23 pins
+1/2 unused: they are a separate net. Pmod JA shares Pi pins 3, 5, 7, 26, 27,
+28, 29, 31; leave JA unconnected.
 
 ## Hardware sequence and timing
 
@@ -180,6 +188,27 @@ Vivado is unavailable in this development environment. The Tcl integration,
 synthesis, implementation, and physical hardware have not been validated
 here. Passing digital simulation does not prove electrical compatibility.
 
+## Run over JTAG without an SD card
+
+`scripts/run_pcb_test_jtag.tcl` runs the same test from the PC with xsdb
+(installed with Vivado), without PYNQ Linux. It programs the bitstream,
+initializes the PS with `overlay/ps7_init.tcl` (copied there by the build;
+this starts the 100 MHz fabric clock), and drives the AXI GPIO mailbox at
+0x41200000 over JTAG. Cases come from `vectors/<case>.program.mem` and
+`.expected.mem`.
+
+Set JP1 to JTAG, connect micro-USB to PROG/UART, power on, then from repo root:
+
+```sh
+D:\2026.1\Vivado\bin\xsdb.bat FPGA-Testing/scripts/run_pcb_test_jtag.tcl smoke
+D:\2026.1\Vivado\bin\xsdb.bat FPGA-Testing/scripts/run_pcb_test_jtag.tcl short2_readback -repeat 2
+```
+
+Options: `-half-period N`, `-repeat N`, `-timeout S`, `-normal`. Close the
+Vivado Hardware Manager first; only one tool should own the JTAG cable. The
+script logic is checked against a mailbox model; it has not yet been run on
+a board.
+
 ## Mailbox protocol
 
 AXI GPIO channel 1 is fixed 32-bit output (MMIO offset 0); channel 2 is fixed
@@ -200,6 +229,7 @@ use one host client. Status: `[31] ack toggle, [30] busy, [29] done,
 | 2 | Start, payload bit 0 enables debug |
 | 3 | Read captured byte; only captured addresses accepted |
 | 4 | Abort/hold chip reset, accepted even while busy |
+| 5 | Peek live pins, accepted even while busy: address 0 returns `stream_data_out[7:0]`; address 1 returns `{clk, rst, load_mode, cpu_en, debug, instr_byte_valid, 0, stream_valid_out}` |
 
 Other commands are rejected while busy. Start requires a complete image
 written since fabric reset. Abort retains the image/config/capture. The
