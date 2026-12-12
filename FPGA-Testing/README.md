@@ -88,34 +88,59 @@ and clk are pulled low by the PCB dividers. Leave J23 pins
 ## Hardware sequence and timing
 
 The PS supplies a 100 MHz fabric clock to AXI GPIO and the controller. The
-master XDC's 125 MHz H16 oscillator is not used here. `pcb_clk` is a counter-
-driven registered output; no FPGA logic uses it as a fabric clock. The default
-half-period of 500 fabric ticks produces a 100 kHz chip clock.
+master XDC's 125 MHz H16 oscillator is not used here (`pcb_test_top` makes its
+own 100 MHz from it). One chip cycle lasts `period` fabric cycles, so the chip
+clock is 100 MHz / period: 1 = 100 MHz, 2 = 50 MHz, 10 = 10 MHz, 100 = 1 MHz,
+100,000,000 = 1 Hz. The default period of 1000 gives 100 kHz. Every output
+pin is driven by an ODDR, so `pcb_clk` is drawn in 5 ns halves (50% duty even
+at period 1 or an odd period) and all outputs share one fabric-cycle delay; no
+FPGA logic uses `pcb_clk` as a clock.
 
-1. Hold chip reset high for four chip cycles with CPU disabled.
-2. Release reset, assert load mode, and allow one loader initialization edge.
-3. Send all 128 instruction bytes, little endian, one per rising edge.
-4. Drop byte-valid, leaving load mode high for one further rising edge to
-   commit the last registered instruction-memory write.
-5. Drop load mode, enable CPU, and run for a bounded 4096 chip cycles.
-6. Capture every valid byte, including consecutive cycles of valid-high.
+The chip inputs follow `Vector_CPU/core_tb_short.sv` (`apply_reset`,
+`load_test_program`, `load_instruction`) rising edge for rising edge, with
+`cpu_en = !rst && !load_mode` as in that testbench:
+
+1. Hold chip reset high for four rising edges (CPU disabled).
+2. Release reset with load mode low for two rising edges (CPU enabled, as in
+   the testbench; the core is reset again as soon as load mode rises).
+3. Assert load mode (CPU disabled) and allow one loader initialization edge.
+4. Send each of the 32 words as 4 bytes, little endian, one per rising edge,
+   then one rising edge with byte-valid low.
+5. After the last word's idle edge, leave load mode high for one more rising
+   edge.
+6. Drop load mode, enable CPU, and run for a bounded 4096 chip cycles.
+7. Capture every valid byte, including consecutive cycles of valid-high.
    Stop with clock low and CPU disabled. Python reads/compares the complete
    capture, then asserts chip reset.
 
 Outgoing control/data changes on falling chip-clock edges. The return bus
-and valid use matched two-stage pipelines, sampled halfway through the high
-phase (2.5 µs after launch at the default 100 kHz). The entire bus must settle
-before that aperture, including outbound clock delay, chip clock-to-output,
-wiring, translation, and pipeline delay. Independent bit synchronizers alone
-do not guarantee bus coherence; the scheduled settling interval is essential.
+and valid enter IDDRs, which sample every 5 ns (both fabric clock edges),
+then two more registers. Each chip cycle is sampled once, a set delay after
+its rising edge at the FPGA pins: `sample_delay` x 5 ns, 1..2 x period
+(opcode 1, address 5). The default is at the falling edge, half a chip cycle
+after the rise (5 µs at 100 kHz, 5 ns at 100 MHz). The entire bus must be
+settled at that point, after the outbound clock delay, PCB dividers, chip
+clock-to-output, wiring and translation. At 50 and 100 MHz that round trip is
+a large part of the cycle and isn't known, so run the JTAG script with
+`-sweep`: it runs once at every sample delay and prints which pass. A working
+chip passes over a contiguous window; a sample delay may also catch the
+previous cycle's output, which is fine, since only the order of the bytes is
+checked. Independent bit synchronizers alone do not guarantee bus coherence;
+the sampling point is essential.
+
+At 50 and 100 MHz, the 1k/1k input dividers also slow the chip's input
+edges: with roughly 10 pF on each chip input (an estimate: pad, trace and
+header), the 500 ohm divider gives a time constant of about 5 ns, comparable
+to a 100 MHz half cycle. A fast run that fails at every sample delay can be
+the PCB rather than the chip.
 
 The XDC supplies all pin and I/O-standard assignments, but is not external
 timing signoff. Chip/cable/translator min/max timing must be established before
 adding external timing constraints and raising speed. Review unconstrained
 paths and CDC reports; a passing internal timing report does not establish
 board timing closure. The ASIC design.yml's 10 ns clock and 1 ns I/O budgets
-are not measured board delays. The minimum programmable divider is an RTL
-bound, not a validated operating speed.
+are not measured board delays. The 100 MHz maximum is an RTL bound, not a
+validated operating speed.
 
 ## Shared test vectors
 
@@ -202,12 +227,29 @@ Set JP1 to JTAG, connect micro-USB to PROG/UART, power on, then from repo root:
 ```sh
 D:\2026.1\Vivado\bin\xsdb.bat FPGA-Testing/scripts/run_pcb_test_jtag.tcl smoke
 D:\2026.1\Vivado\bin\xsdb.bat FPGA-Testing/scripts/run_pcb_test_jtag.tcl short2_readback -repeat 2
+D:\2026.1\Vivado\bin\xsdb.bat FPGA-Testing/scripts/run_pcb_test_jtag.tcl mix_all -clock-hz 10e6 -repeat 1
+D:\2026.1\Vivado\bin\xsdb.bat FPGA-Testing/scripts/run_pcb_test_jtag.tcl mix_all -clock-hz 100e6 -sweep
 ```
 
-Options: `-half-period N`, `-repeat N`, `-timeout S`, `-normal`. Close the
-Vivado Hardware Manager first; only one tool should own the JTAG cable. The
-script logic is checked against a mailbox model; it has not yet been run on
-a board.
+Options: `-clock-hz F` (100 MHz / F should be a whole number: 1e6, 10e6,
+50e6 and 100e6 are exact; 1 is 1 Hz), `-period N` (the same in 10 ns fabric
+cycles), `-half-period N` (older form, period 2N), `-sample-delay N` (N x 5 ns
+after the rising edge), `-sweep`, `-repeat N`, `-timeout S`, `-normal`,
+`-run-cycles N`, `-load-words N`, `-raw`, `-peek`. The script needs an overlay
+built from the current RTL (version 2) and says so if it finds the old one.
+Close the Vivado Hardware Manager first; only one tool should own the JTAG
+cable.
+
+| Case | Program | Stream bytes |
+|---|---|---|
+| addi01 | `addi x1,x0,77` | 4 |
+| alu5 | 5 ALU instructions, safe with an `instr_byte_in[0]`/`[1]` short | 20 |
+| scalar_all | Every scalar instruction | 64 |
+| vector_all | Every vector instruction, minimal scalar setup | 144 |
+| mix_all | All 20 instructions, scalar and vector interleaved with data passed between them; `bne` and `jalr` skip vector instructions | 172 |
+
+The per-instruction listings are in `rtl/chip_programs.sv`, shared with
+`pcb_test_top`.
 
 ## Mailbox protocol
 
@@ -219,20 +261,27 @@ Command bits: `[31] request toggle, [30:28] opcode, [27:16] address,
 [15:0] payload`. Toggle bit 31 per command, hold until acknowledgement, and
 use one host client. Status: `[31] ack toggle, [30] busy, [29] done,
 [28] overflow, [27] command error, [26:16] captured byte count,
-[15:8] version (1), [7:0] read byte`. Error clears on the next command.
+[15:8] version (2), [7:0] read byte`. Error clears on the next command.
 
 | Opcode | Operation |
 |---|---|
 | 0 | Write program byte at address 0..127, payload low byte |
-| 1, address 0 | Set half-period, 8..65535 fabric ticks |
+| 1, address 4 | Set the chip clock period in fabric cycles, bits 15:0 (clears 31:16); chip clock = 100 MHz / period, period >= 1 |
+| 1, address 6 | Set period bits 31:16, after address 4 |
+| 1, address 5 | Set the sample point: half fabric cycles (5 ns) after the chip clock's rising edge, 1..2 x period; 0 = default, at its falling edge |
+| 1, address 0 | Older form: set a half period, 1..65535 (period = 2 x half period; clears the high bits) |
 | 1, address 1 | Set run length, 1..65535 chip cycles |
-| 2 | Start, payload bit 0 enables debug |
+| 2 | Start, payload bit 0 enables debug; bit 1 captures the data pins every chip cycle from reset, ignoring `stream_valid_out` (diagnostic) |
 | 3 | Read captured byte; only captured addresses accepted |
 | 4 | Abort/hold chip reset, accepted even while busy |
+| 1 (address 2) | Older form: set half-period bits 31:16 after address 0 (payload below 0x8000) |
+| 1 (address 3) | Load only the first N (1..32) words; unloaded chip IMEM words keep old contents |
+| 6 | Drive output pins directly (idle only, for port tests): address 0 sets `instr_byte_in` to the payload low byte; address 1 sets `{debug, cpu_en, load_mode, rst, clk, instr_byte_valid}` from payload bits 5:0 |
 | 5 | Peek live pins, accepted even while busy: address 0 returns `stream_data_out[7:0]`; address 1 returns `{clk, rst, load_mode, cpu_en, debug, instr_byte_valid, 0, stream_valid_out}` |
 
 Other commands are rejected while busy. Start requires a complete image
-written since fabric reset. Abort retains the image/config/capture. The
+written since fabric reset, a period of at least 1 and a sample point within
+1..2 x period. Abort retains the image/config/capture. The
 runner uploads a complete image each run. Overflow clears on start.
 
 ## Master XDC source

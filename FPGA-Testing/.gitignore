@@ -3,3 +3,7 @@ overlay/
 __pycache__/
 *.pyc
 pcb_results.json
+bitstreams/
+.Xil/
+*.backup.log
+*chip_emulator*

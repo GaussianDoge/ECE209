@@ -42,6 +42,8 @@ set_property -dict {PACKAGE_PIN U8  IOSTANDARD LVCMOS33} [get_ports {pcb_stream_
 set_property -dict {PACKAGE_PIN U7  IOSTANDARD LVCMOS33} [get_ports {pcb_stream_data_out[0]}]
 
 # Moderate drive, slow edges for initial cable bring-up.
+# Weak pull-downs: an undriven (dead/unsoldered) chip output reads 0, not noise.
+set_property PULLDOWN TRUE [get_ports {pcb_stream_data_out[*] pcb_stream_valid_out}]
 set_property DRIVE 8 [get_ports {pcb_instr_byte_in[*] pcb_instr_byte_valid pcb_rst pcb_clk pcb_load_mode pcb_cpu_en pcb_debug_stream_mode}]
 set_property SLEW SLOW [get_ports {pcb_instr_byte_in[*] pcb_instr_byte_valid pcb_rst pcb_clk pcb_load_mode pcb_cpu_en pcb_debug_stream_mode}]
 

@@ -1,0 +1,50 @@
+{
+  "name": "alu5",
+  "imem_words": 32,
+  "data_mem_bytes": 64,
+  "program_words": [
+    80740499,
+    52429587,
+    1080066995,
+    52487187,
+    50574483,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "expected_words": [
+    77,
+    50,
+    27,
+    127,
+    1
+  ],
+  "run_cycles": 4096,
+  "source": {
+    "note": "addi x1,x0,77; addi x6,x0,50; sub x7,x1,x6; ori x8,x1,50; sltiu x9,x7,48. instr_byte_in[0]==[1] in every byte; results keep stream bit 7 clear"
+  }
+}
